@@ -1,0 +1,6 @@
+output-dir: "{project-root}/src"
+emit:
+  - "../../../axum-emitter.mjs"
+options:
+  axum:
+    emitter-output-dir: "{output-dir}"

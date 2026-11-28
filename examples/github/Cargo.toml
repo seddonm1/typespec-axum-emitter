@@ -1,0 +1,16 @@
+[package]
+name = "github-example"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+axum = "0.8.9"
+bigdecimal = "0.4.11"
+jiff = { version = "1.0.3", default-features = false, features = ["serde", "std"] }
+mime = "0.3.18"
+regex = "1.13.2"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_html_form = "0.4.2"
+serde_json = { version = "1.0.154", features = ["arbitrary_precision"] }
+tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread"] }
+url = { version = "2.5.9", features = ["serde"] }

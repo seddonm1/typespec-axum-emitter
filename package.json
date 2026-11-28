@@ -1,0 +1,23 @@
+{
+  "name": "typespec-axum-emitter",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/axum-emitter.test.mjs",
+    "regen": "node test/regen.mjs",
+    "test:openapi": "node test/compile-openapi.mjs",
+    "test:upstream": "node test/compile-upstream.mjs"
+  },
+  "devDependencies": {
+    "@typespec/compiler": "1.18.0",
+    "@typespec/events": "0.88.0",
+    "@typespec/http": "1.18.0",
+    "@typespec/openapi": "1.18.0",
+    "@typespec/openapi3": "1.18.0",
+    "@typespec/rest": "0.88.0",
+    "@typespec/spector": "0.1.0-alpha.31",
+    "@typespec/sse": "0.88.0",
+    "@typespec/versioning": "0.88.0",
+    "@typespec/xml": "0.88.0",
+    "yaml": "2.9.1"
+  }
+}
