@@ -19,10 +19,11 @@ async function createTestProject(context) {
 }
 
 function compile(spec, project) {
-  const result = spawnSync(process.execPath, [
-    cli, "compile", spec, "--config", join(project, "tspconfig.yaml"),
-    "--emit", emitter, "--output-dir", project,
-  ], { encoding: "utf8" });
+  const result = spawnSync(
+    process.execPath,
+    [cli, "compile", spec, "--config", join(project, "tspconfig.yaml"), "--emit", emitter, "--output-dir", project],
+    { encoding: "utf8" },
+  );
   if (result.error) throw result.error;
   return { status: result.status, log: result.stdout + result.stderr };
 }
@@ -30,7 +31,9 @@ function compile(spec, project) {
 test("generates typed requests and responses without emitter options", async (context) => {
   const project = await createTestProject(context);
   const spec = join(project, "main.tsp");
-  await writeFile(spec, `
+  await writeFile(
+    spec,
+    `
     import "@typespec/http";
     using Http;
     /** Produces greetings and tracks pending jobs. */
@@ -53,7 +56,8 @@ test("generates typed requests and responses without emitter options", async (co
       /** Identifies the pending job. */
       @header("x-job-id") jobId: string;
     };
-  `);
+  `,
+  );
 
   const { status, log } = compile(spec, project);
   assert.equal(status, 0, log);
@@ -65,7 +69,10 @@ test("generates typed requests and responses without emitter options", async (co
   assert.match(rust, /\/\/\/ Recipient name\.\s*\/\/\/\s*\/\/\/ Displayed in the greeting\.\s*pub name: String,/);
   assert.match(rust, /pub struct Reply\s*\{\s*pub message: String,/);
   assert.match(rust, /Future<Output = Result<types::Reply, StatusCode>>/);
-  assert.match(rust, /pub struct PollHeaders\s*\{\s*\/\/\/ Identifies the polling request\.\s*pub x_request_id: Option<String>,/);
+  assert.match(
+    rust,
+    /pub struct PollHeaders\s*\{\s*\/\/\/ Identifies the polling request\.\s*pub x_request_id: Option<String>,/,
+  );
   assert.match(rust, /pub enum PollResponse\s*\{\s*Status200Json\s*\{\s*body: Reply,?\s*\},/);
   assert.match(rust, /Status202\s*\{\s*\/\/\/ Identifies the pending job\.\s*x_job_id: String,/);
 });
@@ -73,14 +80,17 @@ test("generates typed requests and responses without emitter options", async (co
 test("a request extractor keeps a distinct name from its payload model", async (context) => {
   const project = await createTestProject(context);
   const spec = join(project, "main.tsp");
-  await writeFile(spec, `
+  await writeFile(
+    spec,
+    `
     import "@typespec/http";
     using Http;
     @service namespace ConflictingBody;
     model Submit { text: string; }
     @post @route("/submit")
     op submit(@body body: Submit): NoContentResponse;
-  `);
+  `,
+  );
   const { status, log } = compile(spec, project);
   assert.equal(status, 0, log);
   const rust = await readFile(join(project, "axum/conflicting_body_api.rs"), "utf8");
@@ -92,13 +102,16 @@ test("a request extractor keeps a distinct name from its payload model", async (
 test("generates Bearer authentication and a named Axum path for multiple captures", async (context) => {
   const project = await createTestProject(context);
   const spec = join(project, "main.tsp");
-  await writeFile(spec, `
+  await writeFile(
+    spec,
+    `
     import "@typespec/http";
     using Http;
     @service @useAuth(BearerAuth) namespace Files;
     @get @route("/projects/{projectId}/files/{file_id}")
     op getFile(@path file_id: int32, @path projectId: string): OkResponse;
-  `);
+  `,
+  );
 
   const { status, log } = compile(spec, project);
   assert.equal(status, 0, log);
@@ -112,14 +125,17 @@ test("generates Bearer authentication and a named Axum path for multiple capture
 test("generates Basic authentication and query API keys", async (context) => {
   const project = await createTestProject(context);
   const spec = join(project, "main.tsp");
-  await writeFile(spec, `
+  await writeFile(
+    spec,
+    `
     import "@typespec/http";
     using Http;
     @service namespace Credentials;
     model QueryKey is ApiKeyAuth<ApiKeyLocation.query, "key">;
     @useAuth(BasicAuth | BearerAuth | QueryKey)
     @get @route("/private") op privateRoute(): OkResponse;
-  `);
+  `,
+  );
 
   const { status, log } = compile(spec, project);
   assert.equal(status, 0, log);
@@ -133,7 +149,9 @@ test("generates Basic authentication and query API keys", async (context) => {
 test("reuses anonymous payload types and applies optional query defaults", async (context) => {
   const project = await createTestProject(context);
   const spec = join(project, "main.tsp");
-  await writeFile(spec, `
+  await writeFile(
+    spec,
+    `
     import "@typespec/http";
     using Http;
     @service namespace Shared;
@@ -147,7 +165,8 @@ test("reuses anonymous payload types and applies optional query defaults", async
     op first(@query limit?: int64 = 30, @query sort?: "+1" | "-1" = "+1"): Body<Payload>;
     @get @route("/b")
     op second(): Body<Payload>;
-  `);
+  `,
+  );
 
   const { status, log } = compile(spec, project);
   assert.equal(status, 0, log);
@@ -162,7 +181,9 @@ test("boxes large enum fields and preserves Markdown list continuations", async 
   const project = await createTestProject(context);
   const spec = join(project, "main.tsp");
   const fields = Array.from({ length: 12 }, (_, index) => `field${index}: string;`).join("\n");
-  await writeFile(spec, `
+  await writeFile(
+    spec,
+    `
     import "@typespec/http";
     import "@typespec/openapi3";
     using Http;
@@ -176,7 +197,8 @@ test("boxes large enum fields and preserves Markdown list continuations", async 
      */
     @get @route("/choice") op choice(): { @header contentType: "application/json"; @body body: Choice; };
     @post @route("/wide") op createWide(): { @statusCode status: 201; @body body: Wide; } | NotFoundResponse;
-  `);
+  `,
+  );
 
   const { status, log } = compile(spec, project);
   assert.equal(status, 0, log);
@@ -188,39 +210,78 @@ test("boxes large enum fields and preserves Markdown list continuations", async 
 });
 
 for (const [name, operation, diagnostic] of [
-  ["typed request header", "@route(\"/bad\") @get op bad(@header token: int32): RecordValue;", 'Unsupported request header "token"'],
-  ["digest authentication", `
+  [
+    "typed request header",
+    '@route("/bad") @get op bad(@header token: int32): RecordValue;',
+    'Unsupported request header "token"',
+  ],
+  [
+    "digest authentication",
+    `
     model DigestAuth { type: AuthType.http; scheme: "Digest"; }
     @useAuth(DigestAuth) @route("/private") @get op privateRoute(): RecordValue;
-  `, "Unsupported authentication scheme"],
-  ["query array", "@route(\"/bad\") @get op bad(@query values: int32[]): RecordValue;", 'Unsupported query parameter "values"'],
+  `,
+    "Unsupported authentication scheme",
+  ],
+  [
+    "query array",
+    '@route("/bad") @get op bad(@query values: int32[]): RecordValue;',
+    'Unsupported query parameter "values"',
+  ],
   ["response status", '@route("/bad") @get op bad(): { @statusCode status: 103; };', 'Unsupported status "103"'],
-  ["HEAD with a response body", '@route("/bad") @head op bad(): RecordValue;', "HEAD responses with a body are unsupported."],
-  ["colliding path parameters", '@route("/bad/{firstId}/{first_id}") op bad(@path firstId: string, @path first_id: string): NoContentResponse;', "Path parameter names collide in Rust."],
-  ["reserved path expansion", '@route("/template/{+param}") op template(param: string): void;', 'Unsupported serialization style for path parameter "param"'],
-  ["query literal with a reserved Rust variant", '@route("/constant") @post op constant(@query queryParam: "self"): void;', 'Unsupported string literals for query parameter "queryParam"'],
-  ["colliding JSON model names", `
+  [
+    "HEAD with a response body",
+    '@route("/bad") @head op bad(): RecordValue;',
+    "HEAD responses with a body are unsupported.",
+  ],
+  [
+    "colliding path parameters",
+    '@route("/bad/{firstId}/{first_id}") op bad(@path firstId: string, @path first_id: string): NoContentResponse;',
+    "Path parameter names collide in Rust.",
+  ],
+  [
+    "reserved path expansion",
+    '@route("/template/{+param}") op template(param: string): void;',
+    'Unsupported serialization style for path parameter "param"',
+  ],
+  [
+    "query literal with a reserved Rust variant",
+    '@route("/constant") @post op constant(@query queryParam: "self"): void;',
+    'Unsupported string literals for query parameter "queryParam"',
+  ],
+  [
+    "colliding JSON model names",
+    `
     namespace A { model Item { text: string; } }
     namespace B { model Item { number: int32; } }
     @get @route("/a") op a(): A.Item;
     @get @route("/b") op b(): B.Item;
-  `, 'Distinct payload models resolve to the same Rust name "Item".'],
-  ["model field encoding", `
+  `,
+    'Distinct payload models resolve to the same Rust name "Item".',
+  ],
+  [
+    "model field encoding",
+    `
     model Choice { @encode("base64") value: bytes; }
     @get @route("/choice") op choice(): Choice;
-  `, "Payload property encodings are unsupported by model generation."],
+  `,
+    "Payload property encodings are unsupported by model generation.",
+  ],
 ]) {
   test(`rejects unsupported ${name} without emitting a partial module`, async (context) => {
     const project = await createTestProject(context);
     const spec = join(project, "main.tsp");
-    await writeFile(spec, `
+    await writeFile(
+      spec,
+      `
       import "@typespec/http";
       using Http;
       @service namespace TestService;
       model RecordValue { value: string; }
       @route("/ok") @get op good(): RecordValue;
       ${operation}
-    `);
+    `,
+    );
 
     const { status, log } = compile(spec, project);
     assert.equal(status, 1, log);
@@ -232,7 +293,9 @@ for (const [name, operation, diagnostic] of [
 test("rejects unsupported codecs with the affected route", async (context) => {
   const project = await createTestProject(context);
   const spec = join(project, "main.tsp");
-  await writeFile(spec, `
+  await writeFile(
+    spec,
+    `
     import "@typespec/http";
     using Http;
     @service namespace TestService;
@@ -241,7 +304,8 @@ test("rejects unsupported codecs with the affected route", async (context) => {
       @header contentType: "application/custom",
       @body payload: string,
     ): OkResponse;
-  `);
+  `,
+  );
   const { status, log } = compile(spec, project);
   assert.equal(status, 1, log);
   assert.match(log, /POST \/broken: Unsupported request media type "application\/custom"/);

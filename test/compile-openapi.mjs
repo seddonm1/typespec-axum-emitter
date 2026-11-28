@@ -53,13 +53,17 @@ function openApiRoutes(document) {
 
 function typeSpecRoutes(program) {
   const [services] = getAllHttpServices(program);
-  return new Set(services.flatMap(({ operations }) => operations.flatMap(({ verb, path, uriTemplate }) => {
-    const candidate = uriTemplate.replace(/\{\?[^{}]+\}$/, "");
-    const trailing = /\{\/([^{}]+)\}$/.exec(candidate);
-    if (!trailing) return [routeKey(verb, path)];
-    const base = candidate.slice(0, trailing.index);
-    return [routeKey(verb, base || "/"), routeKey(verb, `${base}/{${trailing[1]}}`)];
-  })));
+  return new Set(
+    services.flatMap(({ operations }) =>
+      operations.flatMap(({ verb, path, uriTemplate }) => {
+        const candidate = uriTemplate.replace(/\{\?[^{}]+\}$/, "");
+        const trailing = /\{\/([^{}]+)\}$/.exec(candidate);
+        if (!trailing) return [routeKey(verb, path)];
+        const base = candidate.slice(0, trailing.index);
+        return [routeKey(verb, base || "/"), routeKey(verb, `${base}/{${trailing[1]}}`)];
+      }),
+    ),
+  );
 }
 
 function rustRoutes(rust) {
@@ -118,21 +122,31 @@ for (const input of inputs) {
     const actual = rustRoutes(rust);
     const missing = [...expected].filter((route) => !actual.has(route));
     const extra = [...actual].filter((route) => !expected.has(route));
-    if (missing.length || extra.length) throw new Error(`Missing ${missing.join(", ") || "none"}. Extra ${extra.join(", ") || "none"}.`);
+    if (missing.length || extra.length)
+      throw new Error(`Missing ${missing.join(", ") || "none"}. Extra ${extra.join(", ") || "none"}.`);
 
     stage = "Rust compile and router test";
     await mkdir(join(project, "src"));
     await writeFile(join(project, "src/main.rs"), "pub mod generated;\n\nfn main() {}\n");
     await writeFile(join(project, "src/generated.rs"), rust);
-    await writeFile(join(project, "Cargo.toml"), [
-      "[package]", 'name = "openapi-compile-test"', 'version = "0.0.0"', 'edition = "2024"',
-      "[dependencies]",
-      ...Object.entries(dependencies).filter(([name]) => rust.includes(`${name.replaceAll("-", "_")}::`))
-        .map(([name, version]) => name === "axum" && rust.includes("axum::extract::Multipart")
-          ? `axum = { version = ${version}, features = ["multipart"] }`
-          : `${name} = ${version}`),
-      "",
-    ].join("\n"));
+    await writeFile(
+      join(project, "Cargo.toml"),
+      [
+        "[package]",
+        'name = "openapi-compile-test"',
+        'version = "0.0.0"',
+        'edition = "2024"',
+        "[dependencies]",
+        ...Object.entries(dependencies)
+          .filter(([name]) => rust.includes(`${name.replaceAll("-", "_")}::`))
+          .map(([name, version]) =>
+            name === "axum" && rust.includes("axum::extract::Multipart")
+              ? `axum = { version = ${version}, features = ["multipart"] }`
+              : `${name} = ${version}`,
+          ),
+        "",
+      ].join("\n"),
+    );
     const result = spawnSync("cargo", ["test", "--quiet"], {
       cwd: project,
       env: { ...process.env, CARGO_TARGET_DIR: join(cache, "cargo") },

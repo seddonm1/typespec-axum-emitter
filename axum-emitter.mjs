@@ -39,12 +39,57 @@ import { getNs, isAttribute, isUnwrapped } from "@typespec/xml";
 
 // Strict and reserved Rust 2024 keywords that can result from snake_case conversion.
 const rustKeywords = new Set([
-  "abstract", "as", "async", "await", "become", "box", "break", "const",
-  "continue", "crate", "do", "dyn", "else", "enum", "extern", "false",
-  "final", "fn", "for", "gen", "if", "impl", "in", "let", "loop", "macro",
-  "match", "mod", "move", "mut", "override", "priv", "pub", "ref", "return",
-  "self", "static", "struct", "super", "trait", "true", "try", "type", "typeof",
-  "unsafe", "unsized", "use", "virtual", "where", "while", "yield",
+  "abstract",
+  "as",
+  "async",
+  "await",
+  "become",
+  "box",
+  "break",
+  "const",
+  "continue",
+  "crate",
+  "do",
+  "dyn",
+  "else",
+  "enum",
+  "extern",
+  "false",
+  "final",
+  "fn",
+  "for",
+  "gen",
+  "if",
+  "impl",
+  "in",
+  "let",
+  "loop",
+  "macro",
+  "match",
+  "mod",
+  "move",
+  "mut",
+  "override",
+  "priv",
+  "pub",
+  "ref",
+  "return",
+  "self",
+  "static",
+  "struct",
+  "super",
+  "trait",
+  "true",
+  "try",
+  "type",
+  "typeof",
+  "unsafe",
+  "unsized",
+  "use",
+  "virtual",
+  "where",
+  "while",
+  "yield",
 ]);
 
 export const $lib = createTypeSpecLibrary({
@@ -80,8 +125,12 @@ export async function $onEmit({ program, emitterOutputDir, options }) {
   };
 
   const [service] = services;
-  if (services.length !== 1 || !isService(program, service.namespace) ||
-      !/^[A-Z][A-Za-z0-9]*$/.test(service.namespace.name) || !service.operations.length) {
+  if (
+    services.length !== 1 ||
+    !isService(program, service.namespace) ||
+    !/^[A-Z][A-Za-z0-9]*$/.test(service.namespace.name) ||
+    !service.operations.length
+  ) {
     reportUnsupported(NoTarget, "Expected one named @service with HTTP operations.");
     return;
   }
@@ -102,21 +151,28 @@ export async function $onEmit({ program, emitterOutputDir, options }) {
   const inputNames = new Set([`${service.namespace.name}Api`, "State", "Json", "Future"]);
   const wireTypes = new Set();
   if (service.operations.some((endpoint) => rustAuthorization(endpoint.authentication ?? service.authentication)[0])) {
-    for (const name of ["Credential", "CredentialRequirement", "AuthorizationError", "Authorizer",
-      "CredentialSource", "RequiredCredential"]) inputNames.add(name);
+    for (const name of [
+      "Credential",
+      "CredentialRequirement",
+      "AuthorizationError",
+      "Authorizer",
+      "CredentialSource",
+      "RequiredCredential",
+    ])
+      inputNames.add(name);
   }
   const modelNames = new Set();
   navigateTypesInNamespace(service.namespace, {
-    model: (model) => { if (model.name) modelNames.add(rustModelName(model.name)); },
+    model: (model) => {
+      if (model.name) modelNames.add(rustModelName(model.name));
+    },
   });
   const layout = createPayloadLayout();
   const typedHttp = createTypedHttp(program, payloadModels, inputNames, rustIdentifier, wireTypes, modelNames, layout);
   for (const endpoint of service.operations) {
     const { operation, parameters, verb } = endpoint;
     const baseName = rustIdentifier(operation.name);
-    const name = operationNameCounts.get(baseName) > 1
-      ? scopedOperationName(operation, service.namespace)
-      : baseName;
+    const name = operationNameCounts.get(baseName) > 1 ? scopedOperationName(operation, service.namespace) : baseName;
     if (!/^[a-z][a-z0-9_]*$/.test(name) || methodNames.has(name)) {
       reportUnsupported(operation, "Expected a distinct operation name usable in Rust.");
       continue;
@@ -156,7 +212,10 @@ export async function $onEmit({ program, emitterOutputDir, options }) {
       return existing && !canShareHandler(existing, selection, authorization);
     });
     if (collision) {
-      reportUnsupported(operation, `Axum route collision for ${verb.toUpperCase()} ${collision.path} and ${collision.route.path}.`);
+      reportUnsupported(
+        operation,
+        `Axum route collision for ${verb.toUpperCase()} ${collision.path} and ${collision.route.path}.`,
+      );
       continue;
     }
     if (verb === "head" && body) {
@@ -209,34 +268,49 @@ export async function $onEmit({ program, emitterOutputDir, options }) {
     if (responseResult) hasResponseResult = true;
     for (const { shape, route } of operationRoutes) {
       const existing = route.handlers.get(verb);
-      route.handlers.set(verb, existing
-        ? { authorization, alternatives: [...(existing.alternatives ?? [existing]), handler] }
-        : handler);
+      route.handlers.set(
+        verb,
+        existing ? { authorization, alternatives: [...(existing.alternatives ?? [existing]), handler] } : handler,
+      );
       routes.set(shape, route);
     }
-    methods.push([
-      ...rustDocs(program, operation, "    "),
-      ...bindings.headers.map(({ name: header, optional }) =>
-        `    /// Request header: \`${header}\` (${optional ? "optional" : "required"}).`),
-      `    fn ${name}(`,
-      ...argumentsList.map((argument) => `        ${argument},`),
-      `    ) -> impl Future<Output = ${response}> + Send;`,
-    ].join("\n"));
+    methods.push(
+      [
+        ...rustDocs(program, operation, "    "),
+        ...bindings.headers.map(
+          ({ name: header, optional }) =>
+            `    /// Request header: \`${header}\` (${optional ? "optional" : "required"}).`,
+        ),
+        `    fn ${name}(`,
+        ...argumentsList.map((argument) => `        ${argument},`),
+        `    ) -> impl Future<Output = ${response}> + Send;`,
+      ].join("\n"),
+    );
     if (options.stub) {
-      stubMethods.push([
-        `        async fn ${name}(`,
-        ...argumentsList.map((argument) => `            _${argument},`),
-        `        )${response === "()" ? "" : ` -> ${response}`} {`,
-        "            unimplemented!()",
-        "        }",
-      ].join("\n"));
+      stubMethods.push(
+        [
+          `        async fn ${name}(`,
+          ...argumentsList.map((argument) => `            _${argument},`),
+          `        )${response === "()" ? "" : ` -> ${response}`} {`,
+          "            unimplemented!()",
+          "        }",
+        ].join("\n"),
+      );
     }
   }
 
   if (program.hasError()) return;
 
   for (const type of wireTypes) inputNames.add(type);
-  const models = renderPayloadModels(program, payloadModels, inputNames, rustIdentifier, reportUnsupported, wireTypes, layout);
+  const models = renderPayloadModels(
+    program,
+    payloadModels,
+    inputNames,
+    rustIdentifier,
+    reportUnsupported,
+    wireTypes,
+    layout,
+  );
   if (program.hasError() || program.compilerOptions.dryRun) return;
 
   const traitName = `${service.namespace.name}Api`;
@@ -248,8 +322,10 @@ export async function $onEmit({ program, emitterOutputDir, options }) {
       for (const [index, [verb, handler]] of ordered.entries()) {
         const indent = index ? "                    " : "                ";
         if (index) handlers.push("                .merge(");
-        handlers.push(`${index ? indent : "            "}axum::routing::MethodRouter::new()`,
-          ...renderRouteHandler(verb, handler, indent));
+        handlers.push(
+          `${index ? indent : "            "}axum::routing::MethodRouter::new()`,
+          ...renderRouteHandler(verb, handler, indent),
+        );
         if (handler.authorization) handlers.push(...renderAuthLayer(handler.authorization, indent));
         if (index) {
           handlers[handlers.length - 1] += ",";
@@ -260,12 +336,7 @@ export async function $onEmit({ program, emitterOutputDir, options }) {
       handlers.push("            axum::routing::MethodRouter::new()");
       for (const [verb, handler] of ordered) handlers.push(...renderRouteHandler(verb, handler, "                "));
     }
-    routerCalls.push(
-      "        .route(",
-      `            ${JSON.stringify(path)},`,
-      `${handlers.join("\n")},`,
-      "        )",
-    );
+    routerCalls.push("        .route(", `            ${JSON.stringify(path)},`, `${handlers.join("\n")},`, "        )");
   }
 
   const queryErrors = renderQueryError(queryModels);
@@ -274,7 +345,8 @@ export async function $onEmit({ program, emitterOutputDir, options }) {
   const typeDeclarations = [
     ...Array.from(queryModels.values()).flatMap(renderQueryModel),
     ...([...queryModels.values()].some(({ objects }) => objects.length)
-      ? ["", ...helpers.queryObject.trim().split("\n")] : []),
+      ? ["", ...helpers.queryObject.trim().split("\n")]
+      : []),
     ...[...wireTypes].flatMap((type) => ["", ...helpers[type].trim().split("\n")]),
     ...models,
     ...queryErrors,
@@ -283,13 +355,15 @@ export async function $onEmit({ program, emitterOutputDir, options }) {
   ];
   const mimeImports = [...typedHttp.mimeImports].sort();
   const typesImports = [...(typesUseJson ? ["Json"] : []), ...mimeImports.filter((name) => name !== "Mime")];
-  const types = typeDeclarations.length ? [
-    "",
-    "pub mod types {",
-    ...(typesImports.length ? [`    ${renderImport("super", typesImports)}`] : []),
-    ...typeDeclarations.slice(typesImports.length ? 0 : 1).map((line) => line ? `    ${line}` : ""),
-    "}",
-  ] : [];
+  const types = typeDeclarations.length
+    ? [
+        "",
+        "pub mod types {",
+        ...(typesImports.length ? [`    ${renderImport("super", typesImports)}`] : []),
+        ...typeDeclarations.slice(typesImports.length ? 0 : 1).map((line) => (line ? `    ${line}` : "")),
+        "}",
+      ]
+    : [];
 
   const moduleDocs = rustDocs(program, service.namespace, "", "//!");
   const content = [
@@ -300,16 +374,18 @@ export async function $onEmit({ program, emitterOutputDir, options }) {
     ...(mimeImports.length ? [renderImport("mime", mimeImports)] : []),
     "use std::future::Future;",
     "",
-    ...(hasAuthorization ? [
-      "/// Build the API routes using the given state and credential verifier.",
-      `pub fn router<T: ${traitName} + 'static>(`,
-      "    state: T::State,",
-      "    authorize: impl types::Authorizer<T::State, T::AuthContext>,",
-      ") -> axum::Router {",
-    ] : [
-      "/// Build the API routes with state still to be supplied by the caller.",
-      `pub fn router<T: ${traitName} + 'static>() -> axum::Router<T::State> {`,
-    ]),
+    ...(hasAuthorization
+      ? [
+          "/// Build the API routes using the given state and credential verifier.",
+          `pub fn router<T: ${traitName} + 'static>(`,
+          "    state: T::State,",
+          "    authorize: impl types::Authorizer<T::State, T::AuthContext>,",
+          ") -> axum::Router {",
+        ]
+      : [
+          "/// Build the API routes with state still to be supplied by the caller.",
+          `pub fn router<T: ${traitName} + 'static>() -> axum::Router<T::State> {`,
+        ]),
     "    axum::Router::new()",
     ...routerCalls,
     ...(hasAuthorization ? ["        .with_state(state)"] : []),
@@ -383,8 +459,13 @@ function canShareHandler(existing, selection, authorization) {
       if (!prior.query || !selection.query) return true;
       return prior.query.name === selection.query.name && prior.query.value !== selection.query.value;
     }
-    return prior.shared && selection.shared && prior.media.length && selection.media.length &&
-      !prior.media.some((contentType) => selection.media.includes(contentType));
+    return (
+      prior.shared &&
+      selection.shared &&
+      prior.media.length &&
+      selection.media.length &&
+      !prior.media.some((contentType) => selection.media.includes(contentType))
+    );
   });
 }
 
@@ -396,31 +477,28 @@ function renderHandler({ name, responseResult, argumentsList }, indent) {
   const response = responseResult.empty
     ? `types::status_result(${result}, ${responseResult.successStatus}, ${errors})`
     : `types::json_result(${result}, ${errors})`;
-  return [
-    `|${args}| async move {`,
-    `${indent}    ${response}`,
-    `${indent}}`,
-  ];
+  return [`|${args}| async move {`, `${indent}    ${response}`, `${indent}}`];
 }
 
 function renderSharedHandler(verb, handlers, indent) {
   const candidates = handlers.filter(({ selection }) => !selection.query);
   const mediaDispatch = candidates.length > 1;
-  const lines = [
-    `${indent}.${verb}(|State(state): State<T::State>, request: axum::extract::Request| async move {`,
-  ];
-  if (mediaDispatch) lines.push(
-    `${indent}    let media = match types::body_media(request.headers()) {`,
-    `${indent}        Ok(media) => media,`,
-    `${indent}        Err(error) => return axum::response::IntoResponse::into_response(error),`,
-    `${indent}    };`,
-  );
+  const lines = [`${indent}.${verb}(|State(state): State<T::State>, request: axum::extract::Request| async move {`];
+  if (mediaDispatch)
+    lines.push(
+      `${indent}    let media = match types::body_media(request.headers()) {`,
+      `${indent}        Ok(media) => media,`,
+      `${indent}        Err(error) => return axum::response::IntoResponse::into_response(error),`,
+      `${indent}    };`,
+    );
   const ordered = [...handlers.filter(({ selection }) => selection.query), ...candidates];
   for (const handler of ordered) {
     const { query, media } = handler.selection;
     const condition = query
       ? `form_urlencoded::parse(request.uri().query().unwrap_or_default().as_bytes()).any(|(name, value)| name == ${quote(query.name)} && value == ${quote(query.value)})`
-      : mediaDispatch ? `matches!(media.as_ref().map(Mime::essence_str), ${media.map((value) => `Some(${quote(value)})`).join(" | ")})` : undefined;
+      : mediaDispatch
+        ? `matches!(media.as_ref().map(Mime::essence_str), ${media.map((value) => `Some(${quote(value)})`).join(" | ")})`
+        : undefined;
     if (condition) lines.push(`${indent}    if ${condition} {`);
     const prefix = indent + (condition ? "        " : "    ");
     const call = renderHandler(handler, prefix + "    ");
@@ -459,12 +537,14 @@ function renderCompileTest(traitName, methods, hasAuthorization, associatedTypes
     methods.join("\n\n"),
     "    }",
     "",
-    ...(hasAuthorization ? [
-      "    async fn authorize(_: (), _: Vec<types::CredentialRequirement>) -> Result<(), types::AuthorizationError> {",
-      "        Err(types::AuthorizationError::Unauthorized)",
-      "    }",
-      "",
-    ] : []),
+    ...(hasAuthorization
+      ? [
+          "    async fn authorize(_: (), _: Vec<types::CredentialRequirement>) -> Result<(), types::AuthorizationError> {",
+          "        Err(types::AuthorizationError::Unauthorized)",
+          "    }",
+          "",
+        ]
+      : []),
     "    #[test]",
     "    fn builds_router() {",
     hasAuthorization
@@ -493,9 +573,11 @@ function renderQueryModel({ name, fields, validation, validationError, enumLines
     "    ) -> Result<Self, Self::Rejection> {",
     `        let ${objects.length ? "mut " : ""}input: Self = serde_html_form::from_str(parts.uri.query().unwrap_or_default())`,
     "            .map_err(|_| axum::response::IntoResponse::into_response(axum::http::StatusCode::BAD_REQUEST))?;",
-    ...objects.map(({ field, wire, members, nullable }) =>
-      `        input.${field} = parse_query_object(parts.uri.query().unwrap_or_default(), ${quote(wire)}, ${members ? `Some(&[${members.map(([name, json]) => `(${quote(name)}, ${json})`).join(", ")}])` : "None"}, ${nullable})` +
-      `.map_err(axum::response::IntoResponse::into_response)?${nullable ? "" : ".flatten()"};`),
+    ...objects.map(
+      ({ field, wire, members, nullable }) =>
+        `        input.${field} = parse_query_object(parts.uri.query().unwrap_or_default(), ${quote(wire)}, ${members ? `Some(&[${members.map(([name, json]) => `(${quote(name)}, ${json})`).join(", ")}])` : "None"}, ${nullable})` +
+        `.map_err(axum::response::IntoResponse::into_response)?${nullable ? "" : ".flatten()"};`,
+    ),
     ...validation.flatMap(({ field, optional, minimum, maximum, message }) => {
       const value = optional ? "value" : `input.${field}`;
       let invalid;
@@ -570,14 +652,21 @@ function rustIdentifier(name) {
 function scopedOperationName(operation, serviceNamespace) {
   const names = [operation.name];
   if (operation.interface) names.unshift(operation.interface.name);
-  for (let namespace = operation.namespace; namespace && namespace !== serviceNamespace; namespace = namespace.namespace) {
+  for (
+    let namespace = operation.namespace;
+    namespace && namespace !== serviceNamespace;
+    namespace = namespace.namespace
+  ) {
     names.unshift(namespace.name);
   }
   return rustIdentifier(names.join("_"));
 }
 
 function operationTypeStem(name) {
-  return name.split("_").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join("");
+  return name
+    .split("_")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join("");
 }
 
 function rustModelName(name) {
@@ -630,8 +719,10 @@ function rustParameters(program, endpoint, operationName, wireTypes) {
         listAlias = union.listAlias;
       }
     }
-    const object = !rustType && kind === "query" && param.optional && param.defaultValue === undefined
-      ? queryObjectType(program, valueType, typeStem) : undefined;
+    const object =
+      !rustType && kind === "query" && param.optional && param.defaultValue === undefined
+        ? queryObjectType(program, valueType, typeStem)
+        : undefined;
     if (object) {
       rustType = object.type;
       enumLines.push(...object.lines);
@@ -643,9 +734,18 @@ function rustParameters(program, endpoint, operationName, wireTypes) {
       const list = program.checker.isStdType(param.type, "Array");
       const item = list ? param.type.indexer.value : param.type;
       const allowed = stringLiterals(item);
-      if (wireName === "content-type" || !allowed && rustScalar(program, item) !== "String" || !isHttpHeaderName(wireName) ||
-          headerNames.has(wireName) || getEncode(program, param) || param.defaultValue !== undefined) {
-        return [undefined, `Unsupported request header "${name}". Expected a distinct plain string header other than Content-Type.`];
+      if (
+        wireName === "content-type" ||
+        (!allowed && rustScalar(program, item) !== "String") ||
+        !isHttpHeaderName(wireName) ||
+        headerNames.has(wireName) ||
+        getEncode(program, param) ||
+        param.defaultValue !== undefined
+      ) {
+        return [
+          undefined,
+          `Unsupported request header "${name}". Expected a distinct plain string header other than Content-Type.`,
+        ];
       }
       headerNames.add(wireName);
       headers.push({ name, optional: param.optional, property: param, list, allowed });
@@ -654,7 +754,7 @@ function rustParameters(program, endpoint, operationName, wireTypes) {
     if (!["path", "query"].includes(kind) || !rustType || !/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(identifier)) {
       return [undefined, `Unsupported ${kind} parameter "${name}".`];
     }
-    if (getEncode(program, param) || kind === "path" && param.defaultValue !== undefined) {
+    if (getEncode(program, param) || (kind === "path" && param.defaultValue !== undefined)) {
       return [undefined, `Unsupported encoding or default for ${kind} parameter "${name}".`];
     }
     if (kind === "path") {
@@ -673,10 +773,14 @@ function rustParameters(program, endpoint, operationName, wireTypes) {
     if (queryNames.has(fieldName)) return [undefined, `Query fields collide at Rust field "${fieldName}".`];
     queryNames.add(fieldName);
     if (object) {
-      if (hasPayloadConstraints(program, param)) return [undefined, `Unsupported query object constraints for "${name}".`];
+      if (hasPayloadConstraints(program, param))
+        return [undefined, `Unsupported query object constraints for "${name}".`];
       queryObjects.push({ field: fieldName, wire: name, members: object.members, nullable: nullable !== undefined });
-      queryFields.push(...rustDocs(program, param, "    "), "    #[serde(skip)]",
-        `    pub ${fieldName}: Option<${nullable ? `Option<${rustType}>` : rustType}>,`);
+      queryFields.push(
+        ...rustDocs(program, param, "    "),
+        "    #[serde(skip)]",
+        `    pub ${fieldName}: Option<${nullable ? `Option<${rustType}>` : rustType}>,`,
+      );
       continue;
     }
     const min = getMinValueAsNumeric(program, param);
@@ -684,7 +788,7 @@ function rustParameters(program, endpoint, operationName, wireTypes) {
     if (min || max) {
       const minimum = min ? rustIntegerValue(min, rustType) : undefined;
       const maximum = max ? rustIntegerValue(max, rustType) : undefined;
-      if (min && minimum === undefined || max && maximum === undefined) {
+      if ((min && minimum === undefined) || (max && maximum === undefined)) {
         return [undefined, `Query bounds for "${name}" must fit its Rust integer type.`];
       }
       let message;
@@ -723,11 +827,17 @@ function rustParameters(program, endpoint, operationName, wireTypes) {
   if (optionalCapture && template.endsWith(optionalCapture)) {
     if (captures.size !== 1) return [undefined, "Optional captures require a single path parameter."];
     const basePath = template.slice(0, -optionalCapture.length);
-    routePaths = [[basePath || "/", []], [`${basePath}/${pathCaptures[0]}`, pathCaptures]];
+    routePaths = [
+      [basePath || "/", []],
+      [`${basePath}/${pathCaptures[0]}`, pathCaptures],
+    ];
   } else if (!optionalCapture && template === endpoint.path.split("?")[0]) {
     routePaths = [[template, pathCaptures]];
   } else {
-    return [undefined, `Unsupported route template "${endpoint.uriTemplate}". Optional path captures must be trailing segments.`];
+    return [
+      undefined,
+      `Unsupported route template "${endpoint.uriTemplate}". Optional path captures must be trailing segments.`,
+    ];
   }
 
   const routes = routePaths.map(([path, captures]) => ({ path, shape: axumRouteShape(path, captures) }));
@@ -738,28 +848,44 @@ function rustParameters(program, endpoint, operationName, wireTypes) {
   if (new Set(pathFields.map(({ name }) => name)).size !== pathFields.length) {
     return [undefined, "Path parameter names collide in Rust."];
   }
-  const path = pathFields.length === 1 ? { ...pathFields[0], optional: Boolean(optionalCapture) }
-    : pathFields.length ? { fields: pathFields } : undefined;
+  const path =
+    pathFields.length === 1
+      ? { ...pathFields[0], optional: Boolean(optionalCapture) }
+      : pathFields.length
+        ? { fields: pathFields }
+        : undefined;
   let query;
   if (queryFields.length) {
     const name = operationTypeStem(operationName) + "Query";
     query = { name, fields: queryFields, validation: queryValidation, enumLines, objects: queryObjects };
   }
-  return [{
-    routes, path, query, headers, pathTypes, typeNames,
-    querySelector: querySelector ? { name: querySelector[1], value: querySelector[2] } : undefined,
-  }];
+  return [
+    {
+      routes,
+      path,
+      query,
+      headers,
+      pathTypes,
+      typeNames,
+      querySelector: querySelector ? { name: querySelector[1], value: querySelector[2] } : undefined,
+    },
+  ];
 }
 
 function axumRouteShape(path, captures) {
   const segments = path.slice(1).split("/");
   const isCapture = (segment) => captures.includes(segment);
-  if (!path.startsWith("/") || captures.some((capture) => segments.filter((segment) => segment === capture).length !== 1) ||
-      !segments.every((segment, index) => isCapture(segment) ||
-        /^[a-z0-9._~%+-]+$/i.test(segment) || (segment === "" && index === segments.length - 1))) {
+  if (
+    !path.startsWith("/") ||
+    captures.some((capture) => segments.filter((segment) => segment === capture).length !== 1) ||
+    !segments.every(
+      (segment, index) =>
+        isCapture(segment) || /^[a-z0-9._~%+-]+$/i.test(segment) || (segment === "" && index === segments.length - 1),
+    )
+  ) {
     return undefined;
   }
-  return "/" + segments.map((segment) => isCapture(segment) ? "{}" : segment).join("/");
+  return "/" + segments.map((segment) => (isCapture(segment) ? "{}" : segment)).join("/");
 }
 
 function rustScalar(program, type) {
@@ -788,7 +914,8 @@ function parameterScalar(program, type, wireTypes) {
 function queryObjectType(program, type, name) {
   if (type.kind !== "Model" || isArrayModelType(type) || type.baseModel || hasPayloadConstraints(program, type)) return;
   if (type.indexer) {
-    if (type.properties.size || !isRecordModelType(type) || typedScalar(program, type.indexer.value) !== "String") return;
+    if (type.properties.size || !isRecordModelType(type) || typedScalar(program, type.indexer.value) !== "String")
+      return;
     return { type: "std::collections::BTreeMap<String, String>", lines: [] };
   }
   const members = [];
@@ -798,9 +925,16 @@ function queryObjectType(program, type, name) {
     const scalar = typedScalar(program, property.type);
     const wire = resolveEncodedName(program, property, json);
     const field = rustIdentifier(property.name);
-    if (!["String", "bool", "i32", "i64"].includes(scalar) || hasPayloadConstraints(program, property) ||
-        getEncode(program, property) || property.defaultValue !== undefined || !/^[a-z][a-z0-9_]*$/.test(field) ||
-        !/^[a-zA-Z][a-zA-Z0-9_.-]*$/.test(wire) || names.has(field)) return;
+    if (
+      !["String", "bool", "i32", "i64"].includes(scalar) ||
+      hasPayloadConstraints(program, property) ||
+      getEncode(program, property) ||
+      property.defaultValue !== undefined ||
+      !/^[a-z][a-z0-9_]*$/.test(field) ||
+      !/^[a-zA-Z][a-zA-Z0-9_.-]*$/.test(wire) ||
+      names.has(field)
+    )
+      return;
     names.add(field);
     members.push([wire, scalar !== "String"]);
     lines.push(...rustDocs(program, property, "    "));
@@ -817,8 +951,12 @@ function parameterUnion(program, union, kind, explode, stem) {
     const scalar = variants.find((type) => type !== list);
     const literals = scalar && stringLiterals(scalar);
     const listLiterals = list && stringLiterals(list.indexer.value);
-    if (literals?.length && listLiterals?.length && literals.length === listLiterals.length &&
-        literals.every((value) => listLiterals.includes(value))) {
+    if (
+      literals?.length &&
+      listLiterals?.length &&
+      literals.length === listLiterals.length &&
+      literals.every((value) => listLiterals.includes(value))
+    ) {
       const lines = renderLiteralEnum(stem, literals);
       if (lines) return { type: `Vec<${stem}>`, names: [stem], lines, listAlias: true };
     }
@@ -828,18 +966,24 @@ function parameterUnion(program, union, kind, explode, stem) {
   if (kind === "path" && rustScalar(program, other)?.startsWith("i")) {
     const type = stem + "Path";
     const integer = rustScalar(program, other);
-    return { type, names: [type], lines: [
-      "", "#[derive(Clone, Debug, serde::Deserialize)]", '#[serde(from = "String")]',
-      `pub enum ${type} { Integer(${integer}), Text(String) }`,
-      `impl From<String> for ${type} {`,
-      "    fn from(value: String) -> Self {",
-      "        match value.parse() {",
-      "            Ok(number) => Self::Integer(number),",
-      "            Err(_) => Self::Text(value),",
-      "        }",
-      "    }",
-      "}",
-    ] };
+    return {
+      type,
+      names: [type],
+      lines: [
+        "",
+        "#[derive(Clone, Debug, serde::Deserialize)]",
+        '#[serde(from = "String")]',
+        `pub enum ${type} { Integer(${integer}), Text(String) }`,
+        `impl From<String> for ${type} {`,
+        "    fn from(value: String) -> Self {",
+        "        match value.parse() {",
+        "            Ok(number) => Self::Integer(number),",
+        "            Err(_) => Self::Text(value),",
+        "        }",
+        "    }",
+        "}",
+      ],
+    };
   }
   if (kind !== "query") return;
   if (isNullType(other)) return { type: "String", names: [], lines: [] };
@@ -852,19 +996,22 @@ function parameterUnion(program, union, kind, explode, stem) {
   if (!itemLines) return;
   const lines = [
     ...itemLines,
-    "", "#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]",
+    "",
+    "#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]",
     '#[serde(try_from = "Vec<String>", untagged)]',
     `pub enum ${stem} { One(String), Many(Vec<${itemType}>) }`,
     `impl TryFrom<Vec<String>> for ${stem} {`,
     "    type Error = &'static str;",
     "    fn try_from(mut values: Vec<String>) -> Result<Self, Self::Error> {",
     "        if values.len() == 1 { return Ok(Self::One(values.pop().unwrap())); }",
-    ...(literals ? [
-      "        let values = values.iter().map(|value| match value.as_str() {",
-      ...literals.map((value) => `            ${quote(value)} => Ok(${itemType}::${literalVariant(value)}),`),
-      '            _ => Err("invalid query item"),',
-      "        }).collect::<Result<_, _>>()?;",
-    ] : []),
+    ...(literals
+      ? [
+          "        let values = values.iter().map(|value| match value.as_str() {",
+          ...literals.map((value) => `            ${quote(value)} => Ok(${itemType}::${literalVariant(value)}),`),
+          '            _ => Err("invalid query item"),',
+          "        }).collect::<Result<_, _>>()?;",
+        ]
+      : []),
     "        Ok(Self::Many(values))",
     "    }",
     "}",
@@ -878,8 +1025,10 @@ function pathFieldValidation(program, property, type, name) {
   const checks = new Set();
   const patterns = new Set();
   for (const target of targets) {
-    expect(![getFormat, getMinItems, getMaxItems].some((read) => read(program, target) !== undefined),
-      `Unsupported value constraint for path parameter "${property.name}".`);
+    expect(
+      ![getFormat, getMinItems, getMaxItems].some((read) => read(program, target) !== undefined),
+      `Unsupported value constraint for path parameter "${property.name}".`,
+    );
     for (const bound of payloadFieldBounds(program, target, type)) checks.add(renderBoundCheck(...bound));
     const pattern = getPattern(program, target);
     if (pattern !== undefined) {
@@ -890,30 +1039,41 @@ function pathFieldValidation(program, property, type, name) {
     }
   }
   if (!checks.size && !patterns.size) return;
-  return { name, lines: [
-    "", `fn ${name}<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<${type}, D::Error> {`,
-    `    let value = <${type} as serde::Deserialize>::deserialize(deserializer)?;`,
-    ...[...checks].map((condition) => `    if ${condition.replace("*value", "value")} { return Err(serde::de::Error::custom("path parameter out of range")); }`),
-    ...[...patterns].flatMap((pattern, index) => [
-      `    static PATTERN_${index}: std::sync::OnceLock<Result<regex::Regex, regex::Error>> = std::sync::OnceLock::new();`,
-      `    let pattern = PATTERN_${index}.get_or_init(|| regex::Regex::new(${quote(pattern)})).as_ref().map_err(serde::de::Error::custom)?;`,
-      '    if !pattern.is_match(&value) { return Err(serde::de::Error::custom("path parameter does not match its pattern")); }',
-    ]),
-    "    Ok(value)",
-    "}",
-  ] };
+  return {
+    name,
+    lines: [
+      "",
+      `fn ${name}<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<${type}, D::Error> {`,
+      `    let value = <${type} as serde::Deserialize>::deserialize(deserializer)?;`,
+      ...[...checks].map(
+        (condition) =>
+          `    if ${condition.replace("*value", "value")} { return Err(serde::de::Error::custom("path parameter out of range")); }`,
+      ),
+      ...[...patterns].flatMap((pattern, index) => [
+        `    static PATTERN_${index}: std::sync::OnceLock<Result<regex::Regex, regex::Error>> = std::sync::OnceLock::new();`,
+        `    let pattern = PATTERN_${index}.get_or_init(|| regex::Regex::new(${quote(pattern)})).as_ref().map_err(serde::de::Error::custom)?;`,
+        '    if !pattern.is_match(&value) { return Err(serde::de::Error::custom("path parameter does not match its pattern")); }',
+      ]),
+      "    Ok(value)",
+      "}",
+    ],
+  };
 }
 
 function portablePattern(pattern) {
   if (pattern === "^(?![\\s\\S]*[\\r\\n])[a-zA-Z0-9_.-]+$") pattern = "^[a-zA-Z0-9_.-]+$";
-  if (!/^[ -~]+$/.test(pattern) || /\(\?(?!:)|\\(?:[^dS\\.^$|?*+(){}\[\]/-])/.test(pattern) ||
-      (pattern.match(/(?<!\\)\[(?:\\.|[^\]\\])*\]/g) ?? []).some((group) => /&&|--|~~/.test(group))) return;
+  if (
+    !/^[ -~]+$/.test(pattern) ||
+    /\(\?(?!:)|\\(?:[^dS\\.^$|?*+(){}\[\]/-])/.test(pattern) ||
+    (pattern.match(/(?<!\\)\[(?:\\.|[^\]\\])*\]/g) ?? []).some((group) => /&&|--|~~/.test(group))
+  )
+    return;
   try {
     new RegExp(pattern, "u");
   } catch {
     return;
   }
-  return pattern.replace(/\\(d|\\|.)/g, (escape, token) => token === "d" ? "[0-9]" : escape);
+  return pattern.replace(/\\(d|\\|.)/g, (escape, token) => (token === "d" ? "[0-9]" : escape));
 }
 
 function rustIntegerValue(value, type) {
@@ -933,12 +1093,13 @@ function rustDefault(value, type, literals) {
   }
   if (value.valueKind === "NumericValue") {
     if (/^f(32|64)$/.test(type) && Number.isFinite(value.value.asNumber())) return `${value.value}_${type}`;
-    if (type === "serde_json::Number") return `${quote(value.value.toString())}.parse().expect("valid TypeSpec number")`;
+    if (type === "serde_json::Number")
+      return `${quote(value.value.toString())}.parse().expect("valid TypeSpec number")`;
     return rustIntegerValue(value.value, type);
   }
   if (value.valueKind === "BooleanValue" && type === "bool") return String(value.value);
   if (value.valueKind === "ArrayValue" && type.startsWith("Vec<")) {
-    const members = value.values.map((member) => rustDefault(member, type.slice(4,-1)));
+    const members = value.values.map((member) => rustDefault(member, type.slice(4, -1)));
     if (members.every((member) => member !== undefined)) return `vec![${members.join(", ")}]`;
   }
   if (value.valueKind === "EnumValue") {
@@ -962,48 +1123,65 @@ function rustDocs(program, target, indent, prefix = "///") {
   const markdown = paragraphs.join("\n\n").replace(/(^> [^\r\n]+\r?\n)(?=[A-Za-z])/gm, "$1> ");
   let fence;
   let listIndent = 0;
-  return markdown.split(/\r\n|\r|\n/).map((line) => {
-    const match = /^(\s*(?:>\s*)*)(`{3,}|~{3,})(.*)$/.exec(line);
-    if (fence) {
-      if (match && match[2][0] === fence[0] && match[2].length >= fence.length && !match[3].trim()) fence = undefined;
-      return line;
-    }
-    if (match) {
-      const [, prefix, marker, info] = match;
-      fence = marker;
-      listIndent = 0;
-      // Rustdoc treats an unlabeled fence as Rust code.
-      return info.trim() ? line : `${prefix}${marker}text`;
-    }
-    const item = /^ *(?:[-+*]|\d{1,9}[.)]) +(?=\S)/.exec(line);
-    if (item) listIndent = item[0].length;
-    else if (!line.trim() || /^(?: {0,3})(?:[>#<]|---|___|\*\*\*)/.test(line)) listIndent = 0;
-    else if (listIndent && line.length - line.trimStart().length < listIndent) line = " ".repeat(listIndent) + line.trimStart();
-    return line;
-  })
-    // Clippy rejects tab characters in doc comments.
-    .map((line) => line.trim() ? `${indent}${prefix} ${line.replaceAll("\t", "    ")}` : `${indent}${prefix}`);
+  return (
+    markdown
+      .split(/\r\n|\r|\n/)
+      .map((line) => {
+        const match = /^(\s*(?:>\s*)*)(`{3,}|~{3,})(.*)$/.exec(line);
+        if (fence) {
+          if (match && match[2][0] === fence[0] && match[2].length >= fence.length && !match[3].trim())
+            fence = undefined;
+          return line;
+        }
+        if (match) {
+          const [, prefix, marker, info] = match;
+          fence = marker;
+          listIndent = 0;
+          // Rustdoc treats an unlabeled fence as Rust code.
+          return info.trim() ? line : `${prefix}${marker}text`;
+        }
+        const item = /^ *(?:[-+*]|\d{1,9}[.)]) +(?=\S)/.exec(line);
+        if (item) listIndent = item[0].length;
+        else if (!line.trim() || /^(?: {0,3})(?:[>#<]|---|___|\*\*\*)/.test(line)) listIndent = 0;
+        else if (listIndent && line.length - line.trimStart().length < listIndent)
+          line = " ".repeat(listIndent) + line.trimStart();
+        return line;
+      })
+      // Clippy rejects tab characters in doc comments.
+      .map((line) => (line.trim() ? `${indent}${prefix} ${line.replaceAll("\t", "    ")}` : `${indent}${prefix}`))
+  );
 }
 
 function jsonModel(body) {
-  if (body?.bodyKind === "single" && body.contentTypes.length === 1 &&
-      body.contentTypes[0] === "application/json" && body.type.kind === "Model") {
+  if (
+    body?.bodyKind === "single" &&
+    body.contentTypes.length === 1 &&
+    body.contentTypes[0] === "application/json" &&
+    body.type.kind === "Model"
+  ) {
     const name = rustModelName(body.type.name);
     if (name !== "Self") return name;
   }
 }
 
 function queryValidationErrorModel(program, responses) {
-  const response = responses.find(({ statusCodes }) => statusCodes === 400)
-    ?? responses.find(({ statusCodes }) => statusCodes === "*");
+  const response =
+    responses.find(({ statusCodes }) => statusCodes === 400) ??
+    responses.find(({ statusCodes }) => statusCodes === "*");
   const body = response?.responses[0]?.body;
   const name = jsonModel(body);
   if (!name || body.type.properties.size !== 2) return undefined;
 
   const code = body.type.properties.get("code");
   const message = body.type.properties.get("message");
-  if (code && !code.optional && program.checker.isStdType(code.type, "int32") &&
-      message && !message.optional && program.checker.isStdType(message.type, "string")) {
+  if (
+    code &&
+    !code.optional &&
+    program.checker.isStdType(code.type, "int32") &&
+    message &&
+    !message.optional &&
+    program.checker.isStdType(message.type, "string")
+  ) {
     return name;
   }
 }
@@ -1027,8 +1205,13 @@ function rustAuthorization(authentication) {
       if (scheme.type === "apiKey" && scheme.in === "header" && isHttpHeaderName(scheme.name)) {
         source = "ApiKey";
         name = scheme.name.toLowerCase();
-      } else if (scheme.type === "apiKey" && scheme.in === "query" && scheme.name &&
-          scheme.name.isWellFormed() && !/[\u0000-\u001f\u007f]/u.test(scheme.name)) {
+      } else if (
+        scheme.type === "apiKey" &&
+        scheme.in === "query" &&
+        scheme.name &&
+        scheme.name.isWellFormed() &&
+        !/[\u0000-\u001f\u007f]/u.test(scheme.name)
+      ) {
         source = "QueryApiKey";
         name = scheme.name;
       } else if (scheme.type === "http" && scheme.scheme.toLowerCase() === "bearer") {
@@ -1039,7 +1222,10 @@ function rustAuthorization(authentication) {
         source = "Bearer";
         scopes = scheme.flows[0].scopes.map(({ value }) => value);
       } else {
-        return [undefined, `Unsupported authentication scheme "${scheme.id}". Expected a header or query API key, HTTP Basic or Bearer, or single-flow OAuth2.`];
+        return [
+          undefined,
+          `Unsupported authentication scheme "${scheme.id}". Expected a header or query API key, HTTP Basic or Bearer, or single-flow OAuth2.`,
+        ];
       }
       if (![scheme.id, ...scopes].every((value) => value.isWellFormed() && !/[\u0000-\u001f]/u.test(value))) {
         return [undefined, `Unsupported authentication scheme or scope name for "${scheme.id}".`];
@@ -1049,9 +1235,7 @@ function rustAuthorization(authentication) {
     alternatives.push(requirements);
   }
   if (alternatives.some((requirements) => !requirements.length)) {
-    return alternatives.length === 1
-      ? [undefined]
-      : [undefined, "Optional authentication is unsupported."];
+    return alternatives.length === 1 ? [undefined] : [undefined, "Optional authentication is unsupported."];
   }
   return [alternatives];
 }
@@ -1160,10 +1344,18 @@ where
         for requirement in *requirements {
             let credential = match requirement.source {
                 CredentialSource::ApiKey(name) => single_header(request.headers(), name)
-                    .map(|key| Credential::ApiKey(key.to_owned())),${basic ? `
+                    .map(|key| Credential::ApiKey(key.to_owned())),${
+                      basic
+                        ? `
                 CredentialSource::Basic => single_header(request.headers(), header::AUTHORIZATION.as_str())
-                    .and_then(basic_credentials),` : ""}${queryApiKey ? `
-                CredentialSource::QueryApiKey(name) => query_api_key(request.uri().query(), name),` : ""}
+                    .and_then(basic_credentials),`
+                        : ""
+                    }${
+                      queryApiKey
+                        ? `
+                CredentialSource::QueryApiKey(name) => query_api_key(request.uri().query(), name),`
+                        : ""
+                    }
                 CredentialSource::Bearer => {
                     bearer = true;
                     single_header(request.headers(), "authorization")
@@ -1190,7 +1382,9 @@ where
 
     match forbidden {
         Some(true) => (StatusCode::FORBIDDEN, [(header::WWW_AUTHENTICATE, "Bearer error=\\\"insufficient_scope\\\"")]).into_response(),
-        Some(false) => StatusCode::FORBIDDEN.into_response(),${basic ? `
+        Some(false) => StatusCode::FORBIDDEN.into_response(),${
+          basic
+            ? `
         None => {
             let mut response = StatusCode::UNAUTHORIZED.into_response();
             let mut sources = alternatives.iter().flat_map(|set| set.iter());
@@ -1204,10 +1398,12 @@ where
                 response.headers_mut().append(header::WWW_AUTHENTICATE, axum::http::HeaderValue::from_static("Bearer"));
             }
             response
-        }` : `
+        }`
+            : `
         None if alternatives.iter().flat_map(|set| set.iter()).any(|requirement| matches!(requirement.source, CredentialSource::Bearer)) =>
             (StatusCode::UNAUTHORIZED, [(header::WWW_AUTHENTICATE, "Bearer")]).into_response(),
-        None => StatusCode::UNAUTHORIZED.into_response(),`}
+        None => StatusCode::UNAUTHORIZED.into_response(),`
+        }
     }
 }
 
@@ -1224,7 +1420,9 @@ fn bearer_token(value: &str) -> Option<&str> {
     (scheme.eq_ignore_ascii_case("Bearer") && !data.is_empty() &&
         data.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-._~+/".contains(&byte)))
         .then_some(token)
-}${basic ? `
+}${
+    basic
+      ? `
 
 fn basic_credentials(value: &str) -> Option<Credential> {
     use base64::{Engine, engine::general_purpose::STANDARD};
@@ -1235,7 +1433,11 @@ fn basic_credentials(value: &str) -> Option<Credential> {
     if decoded.bytes().any(|byte| byte.is_ascii_control()) { return None; }
     let (username, password) = decoded.split_once(':')?;
     Some(Credential::Basic { username: username.to_owned(), password: password.to_owned() })
-}` : ""}${queryApiKey ? `
+}`
+      : ""
+  }${
+    queryApiKey
+      ? `
 
 fn query_api_key(query: Option<&str>, name: &str) -> Option<Credential> {
     let mut keys = form_urlencoded::parse(query?.as_bytes())
@@ -1245,7 +1447,9 @@ fn query_api_key(query: Option<&str>, name: &str) -> Option<Credential> {
         return None;
     }
     Some(Credential::ApiKey(key.into_owned()))
-}` : ""}
+}`
+      : ""
+  }
 `;
 }
 
@@ -1268,7 +1472,10 @@ const dateTime = "jiff::Timestamp";
 const quote = JSON.stringify;
 
 function mimeVariant(contentType) {
-  return contentType.split(/[^a-z0-9]+/i).map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join("");
+  return contentType
+    .split(/[^a-z0-9]+/i)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join("");
 }
 
 function bodyMediaType(contentType, direction, contentKind) {
@@ -1283,10 +1490,18 @@ function bodyMediaType(contentType, direction, contentKind) {
     return { variant: "EventStream", codec: serverSentEvents };
   }
   if (!/^[a-z0-9][a-z0-9!#$&^_.+%-]*\/[a-z0-9][a-z0-9!#$&^_.+%-]*$/i.test(contentType)) return;
-  const textMedia = /^(text\/|application\/vnd\.)/.test(contentType) || contentType.endsWith("-stream") ||
+  const textMedia =
+    /^(text\/|application\/vnd\.)/.test(contentType) ||
+    contentType.endsWith("-stream") ||
     contentType === "application/sdp";
-  const codec = contentKind === "bytes" ? bytes : /\+json$/i.test(contentType) || jsonMediaAliases.has(contentType) ? json :
-    contentKind === "text" && textMedia ? "text" : undefined;
+  const codec =
+    contentKind === "bytes"
+      ? bytes
+      : /\+json$/i.test(contentType) || jsonMediaAliases.has(contentType)
+        ? json
+        : contentKind === "text" && textMedia
+          ? "text"
+          : undefined;
   if (codec) return { variant: mimeVariant(contentType), codec, header: contentType };
 }
 
@@ -1311,7 +1526,7 @@ function nullableMember(program, type, target = type) {
   if (nonNull.length !== 1) return;
   const [member] = nonNull;
   const disjoint = ["Model", "Scalar", "Enum", "String", "Number", "Boolean", "Tuple"].includes(member.kind);
-  if (disjoint || !getOneOf(program, type) && !getOneOf(program, target)) return member;
+  if (disjoint || (!getOneOf(program, type) && !getOneOf(program, target))) return member;
 }
 
 function createTypedHttp(program, payloadModels, names, rustIdentifier, wireTypes, modelNames, layout) {
@@ -1333,8 +1548,10 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
     if (payloadNames.has(model)) return payloadNames.get(model);
     const name = model.name ? rustModelName(model.name) : nameHint;
     expect(name && name !== "Self", "Expected a named payload model.");
-    expect(!payloadModels.has(name) || payloadModels.get(name) === model,
-      `Distinct payload models resolve to the same Rust name "${name}".`);
+    expect(
+      !payloadModels.has(name) || payloadModels.get(name) === model,
+      `Distinct payload models resolve to the same Rust name "${name}".`,
+    );
     payloadModels.set(name, model);
     payloadNames.set(model, name);
     return name;
@@ -1343,7 +1560,10 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
   function payloadType(type, nameHint) {
     const part = getHttpPart(program, type);
     if (part) return payloadType(part.type, nameHint);
-    expect(!hasPayloadConstraints(program, type) || numericLiteralsSatisfyBounds(program, type), "Additional payload constraints are unsupported.");
+    expect(
+      !hasPayloadConstraints(program, type) || numericLiteralsSatisfyBounds(program, type),
+      "Additional payload constraints are unsupported.",
+    );
     if (program.checker.isStdType(type, "plainDate")) {
       wireTypes.add("IsoDate");
       return "IsoDate";
@@ -1361,7 +1581,10 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
     if (type.kind === "Intrinsic" && type.name === "unknown") return "serde_json::Value";
     const nullable = nullableMember(program, type);
     if (nullable) return `Option<${payloadType(nullable, nameHint)}>`;
-    expect(["Model", "Union", "Enum", "String", "Number"].includes(type.kind), "Expected a model, union, array, or primitive payload.");
+    expect(
+      ["Model", "Union", "Enum", "String", "Number"].includes(type.kind),
+      "Expected a model, union, array, or primitive payload.",
+    );
     if (isArrayModelType(type) && program.checker.isStdType(type, "Array")) {
       return `Vec<${payloadType(type.indexer.value, `${nameHint}Item`)}>`;
     }
@@ -1393,8 +1616,11 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
   }
 
   function mediaFor(body, contentType, direction) {
-    const kind = program.checker.isStdType(body.type, "string") ? "text" :
-      isBinaryScalar(program, body.type) ? "bytes" : undefined;
+    const kind = program.checker.isStdType(body.type, "string")
+      ? "text"
+      : isBinaryScalar(program, body.type)
+        ? "bytes"
+        : undefined;
     const selected = bodyMediaType(contentType, direction, kind);
     expect(selected, `Unsupported ${direction} media type "${contentType}".`);
     return selected;
@@ -1406,30 +1632,49 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
     if (bindings.path?.fields) {
       const name = reserve(stem + "Path");
       const canonical = route.path.split("/");
-      const captures = new Map(requested.split("/").flatMap((segment, index) =>
-        segment.startsWith("{") ? [[segment.slice(1, -1), canonical[index].slice(1, -1)]] : []));
+      const captures = new Map(
+        requested
+          .split("/")
+          .flatMap((segment, index) =>
+            segment.startsWith("{") ? [[segment.slice(1, -1), canonical[index].slice(1, -1)]] : [],
+          ),
+      );
       const fields = bindings.path.fields.map((field) => ({
         ...field,
-        validation: pathFieldValidation(program, field.property, field.type, `validate_${snakeCase(name)}_${field.name}`),
+        validation: pathFieldValidation(
+          program,
+          field.property,
+          field.type,
+          `validate_${snakeCase(name)}_${field.name}`,
+        ),
       }));
-      declarations.push("", "#[derive(serde::Deserialize)]", `pub struct ${name} {`,
+      declarations.push(
+        "",
+        "#[derive(serde::Deserialize)]",
+        `pub struct ${name} {`,
         ...fields.flatMap(({ name, wireName, type, property, validation }) => [
           ...rustDocs(program, property, "    "),
           ...(name === captures.get(wireName) ? [] : [`    #[serde(rename = ${quote(captures.get(wireName))})]`]),
           ...(validation ? [`    #[serde(deserialize_with = "${validation.name}")]`] : []),
           `    pub ${name}: ${type},`,
-        ]), "}", ...fields.flatMap(({ validation }) => validation?.lines ?? []));
+        ]),
+        "}",
+        ...fields.flatMap(({ validation }) => validation?.lines ?? []),
+      );
       args.push(`path: axum::extract::Path<types::${name}>`);
     } else if (bindings.path) {
       const { name, type, optional, property } = bindings.path;
       const validation = pathFieldValidation(program, property, type, `validate_${snakeCase(stem)}_path`);
       const pathType = validation ? reserve(stem + "Path") : undefined;
-      if (validation) declarations.push(
-        "", "#[derive(serde::Deserialize)]",
-        `pub struct ${pathType}(#[serde(deserialize_with = "${validation.name}")] pub ${type});`,
-        ...validation.lines,
-      );
-      const qualified = pathType || bindings.typeNames.includes(type) || wireTypes.has(type) ? `types::${pathType ?? type}` : type;
+      if (validation)
+        declarations.push(
+          "",
+          "#[derive(serde::Deserialize)]",
+          `pub struct ${pathType}(#[serde(deserialize_with = "${validation.name}")] pub ${type});`,
+          ...validation.lines,
+        );
+      const qualified =
+        pathType || bindings.typeNames.includes(type) || wireTypes.has(type) ? `types::${pathType ?? type}` : type;
       const extractor = `axum::extract::Path<${qualified}>`;
       args.push(`${name}: ${optional ? `Option<${extractor}>` : extractor}`);
     }
@@ -1473,8 +1718,12 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
         extract: `${value}.map_err(axum::response::IntoResponse::into_response)?`,
       });
     }
-    declarations.push("", `pub struct ${name} {`,
-      ...[...fields].flatMap(([field, { type, docs }]) => [...docs, `    pub ${field}: ${type},`]), "}", "",
+    declarations.push(
+      "",
+      `pub struct ${name} {`,
+      ...[...fields].flatMap(([field, { type, docs }]) => [...docs, `    pub ${field}: ${type},`]),
+      "}",
+      "",
       `impl<S: Send + Sync> axum::extract::FromRequestParts<S> for ${name} {`,
       `    type Rejection = ${responseType};`,
       "",
@@ -1486,7 +1735,8 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
       ...[...fields].map(([field, { extract }]) => `            ${field}: ${extract},`),
       "        })",
       "    }",
-      "}");
+      "}",
+    );
     return name;
   }
 
@@ -1495,7 +1745,10 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
     support.add("body");
     mimeImports.add("Mime");
     const parameter = rustIdentifier(body.property?.name ?? "body");
-    expect(/^[a-z][a-z0-9_]*$/.test(parameter), `Unsupported Rust argument for body parameter "${body.property?.name ?? "body"}".`);
+    expect(
+      /^[a-z][a-z0-9_]*$/.test(parameter),
+      `Unsupported Rust argument for body parameter "${body.property?.name ?? "body"}".`,
+    );
     const optional = Boolean(body.property?.optional);
     const contentTypes = [...new Set(body.contentTypes)];
     expect(contentTypes.length, "Expected a request body media type.");
@@ -1504,17 +1757,42 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
       const type = bodyCodec(body, media.codec, `${stem}RequestBody`);
       return { contentType, type, ...media };
     });
-    expect(!["Self", "String", "Vec", "Option", "Result", "Some", "None", "Ok", "Err", "From",
-      "Into", "Clone", "Send", "Sync"].includes(stem), `Request type "${stem}" conflicts with a Rust name used by the emitter.`);
+    expect(
+      ![
+        "Self",
+        "String",
+        "Vec",
+        "Option",
+        "Result",
+        "Some",
+        "None",
+        "Ok",
+        "Err",
+        "From",
+        "Into",
+        "Clone",
+        "Send",
+        "Sync",
+      ].includes(stem),
+      `Request type "${stem}" conflicts with a Rust name used by the emitter.`,
+    );
     const name = reserve(modelNames.has(stem) ? stem + "RequestBody" : stem);
     const hasVariants = types.length > 1;
-    declarations.push("", "#[derive(Debug)]", ...(hasVariants
-      ? [`pub enum ${name} {`, ...types.map(({ variant, type }) => `    ${variant}(${type}),`), "}"]
-      : [`pub struct ${name}(pub ${types[0].type});`]));
+    declarations.push(
+      "",
+      "#[derive(Debug)]",
+      ...(hasVariants
+        ? [`pub enum ${name} {`, ...types.map(({ variant, type }) => `    ${variant}(${type}),`), "}"]
+        : [`pub struct ${name}(pub ${types[0].type});`]),
+    );
 
     const read = types.map(({ contentType, codec, type, variant, mimeConstant }) => {
       if (mimeConstant) mimeImports.add(mimeConstant);
-      const rustValue = mimeConstant ? `${mimeConstant}.as_ref()` : contentType === xml ? "APPLICATION_XML" : quote(contentType);
+      const rustValue = mimeConstant
+        ? `${mimeConstant}.as_ref()`
+        : contentType === xml
+          ? "APPLICATION_XML"
+          : quote(contentType);
       let value;
       if (codec === json) {
         value = `axum::Json::<${type}>::from_bytes(&data).map_err(axum::response::IntoResponse::into_response)?.0`;
@@ -1530,10 +1808,12 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
           reserve("FormValue");
           support.add("form");
         }
-        value = `read_form::<${type}>(&data, &[\n${fields.map(([field, kind]) =>
-          `                (${quote(field)}, ${kind}),\n`).join("")}            ]).map_err(axum::response::IntoResponse::into_response)?`;
+        value = `read_form::<${type}>(&data, &[\n${fields
+          .map(([field, kind]) => `                (${quote(field)}, ${kind}),\n`)
+          .join("")}            ]).map_err(axum::response::IntoResponse::into_response)?`;
       } else if (codec === "text") {
-        value = "std::str::from_utf8(&data).map_err(|_| axum::response::IntoResponse::into_response(axum::http::StatusCode::BAD_REQUEST))?.to_owned()";
+        value =
+          "std::str::from_utf8(&data).map_err(|_| axum::response::IntoResponse::into_response(axum::http::StatusCode::BAD_REQUEST))?.to_owned()";
       } else {
         value = "data";
       }
@@ -1555,11 +1835,7 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
       "            .map_err(axum::response::IntoResponse::into_response)?;",
       "        let data = <axum::body::Bytes as axum::extract::FromRequest<S>>::from_request(request, state)",
       "            .await.map_err(axum::response::IntoResponse::into_response)?;",
-      ...(optional ? [
-        "        if data.is_empty() {",
-        "            return Ok(None);",
-        "        }",
-      ] : []),
+      ...(optional ? ["        if data.is_empty() {", "            return Ok(None);", "        }"] : []),
       "        let body = match content_type.as_ref().map(super::Mime::essence_str) {",
       ...read,
       `            _ => return Err(axum::response::IntoResponse::into_response(${statusType}::UNSUPPORTED_MEDIA_TYPE)),`,
@@ -1582,8 +1858,10 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
     const fields = body.parts.map((part) => {
       const { name: wire, optional } = part;
       const field = rustIdentifier(wire);
-      expect(/^[a-z][a-z0-9_]*$/.test(field) && !names.has(field) && !part.headers.length &&
-        part.body.bodyKind === "single", `Unsupported multipart part "${wire}".`);
+      expect(
+        /^[a-z][a-z0-9_]*$/.test(field) && !names.has(field) && !part.headers.length && part.body.bodyKind === "single",
+        `Unsupported multipart part "${wire}".`,
+      );
       names.add(field);
       const stem = name + operationTypeStem(field);
       const declared = part.body.type;
@@ -1603,10 +1881,20 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
         parse = readBytes;
       } else if (alternatives.some(isBytes)) {
         const jsonTypes = alternatives.filter((type) => !isBytes(type));
-        expect(jsonTypes.length === 1 && !repeated, `Unsupported file and data alternatives in multipart part "${wire}".`);
+        expect(
+          jsonTypes.length === 1 && !repeated,
+          `Unsupported file and data alternatives in multipart part "${wire}".`,
+        );
         const payload = payloadType(jsonTypes[0], stem + "Json");
         type = reserve(stem + "Part");
-        declarations.push("", "#[derive(Debug)]", `pub enum ${type} {`, `    File(${byteType}),`, `    Json(${payload}),`, "}");
+        declarations.push(
+          "",
+          "#[derive(Debug)]",
+          `pub enum ${type} {`,
+          `    File(${byteType}),`,
+          `    Json(${payload}),`,
+          "}",
+        );
         support.add("multipartValue");
         mimeImports.add("Mime");
         mimeImports.add("APPLICATION_JSON");
@@ -1624,7 +1912,10 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
           type = nullable ? `Option<${scalar}>` : scalar;
           const targets = [declared, ...(member ? [member] : [])];
           checks = targets.flatMap((target) => {
-            expect(!hasPayloadConstraints(program, target, unsupportedPayloadConstraints), `Unsupported constraints in multipart part "${wire}".`);
+            expect(
+              !hasPayloadConstraints(program, target, unsupportedPayloadConstraints),
+              `Unsupported constraints in multipart part "${wire}".`,
+            );
             return payloadFieldBounds(program, target, scalar);
           });
         } else {
@@ -1638,19 +1929,29 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
     const badRequest = `axum::response::IntoResponse::into_response(${statusType}::BAD_REQUEST)`;
     function validatePart({ checks, nullable }) {
       if (!checks.length) return [];
-      const operandFor = (operand) => (nullable ? operand : operand.replace("*value", "value"))
-        .replace('"invalid decimal"', badRequest);
-      const condition = checks.map(([operand, op, bound]) => renderBoundCheck(operandFor(operand), op, bound)).join(" || ");
-      const guard = nullable ? `let Some(value) = &value && ${checks.length > 1 ? `(${condition})` : condition}` : condition;
+      const operandFor = (operand) =>
+        (nullable ? operand : operand.replace("*value", "value")).replace('"invalid decimal"', badRequest);
+      const condition = checks
+        .map(([operand, op, bound]) => renderBoundCheck(operandFor(operand), op, bound))
+        .join(" || ");
+      const guard = nullable
+        ? `let Some(value) = &value && ${checks.length > 1 ? `(${condition})` : condition}`
+        : condition;
       return [`                    if ${guard} { return Err(${badRequest}); }`];
     }
-    declarations.push("", "#[derive(Debug)]", `pub struct ${name} {`,
+    declarations.push(
+      "",
+      "#[derive(Debug)]",
+      `pub struct ${name} {`,
       ...fields.flatMap(({ field, type, repeated, optional, property }) => [
         ...rustDocs(program, property, "    "),
         `    pub ${field}: ${repeated ? `Vec<${type}>` : optional ? `Option<${type}>` : type},`,
-      ]), "}", "",
+      ]),
+      "}",
+      "",
       `impl<S: Send + Sync> axum::extract::FromRequest<S> for ${name} {`,
-      `    type Rejection = ${responseType};`, "",
+      `    type Rejection = ${responseType};`,
+      "",
       "    async fn from_request(request: axum::extract::Request, state: &S) -> Result<Self, Self::Rejection> {",
       "        let mut multipart = axum::extract::Multipart::from_request(request, state).await",
       "            .map_err(axum::response::IntoResponse::into_response)?;",
@@ -1662,17 +1963,22 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
         ...(!repeated ? [`                    if field_${field}.is_some() { return Err(${badRequest}); }`] : []),
         `                    let value: ${type} = ${parse};`,
         ...validatePart({ checks, nullable }),
-        repeated ? `                    field_${field}.push(value);` : `                    field_${field} = Some(value);`,
+        repeated
+          ? `                    field_${field}.push(value);`
+          : `                    field_${field} = Some(value);`,
         "                }",
       ]),
       `                _ => return Err(${badRequest}),`,
       "            }",
       "        }",
-      ...fields.filter(({ repeated, optional }) => repeated && !optional).map(({ field }) =>
-        `        if field_${field}.is_empty() { return Err(${badRequest}); }`),
+      ...fields
+        .filter(({ repeated, optional }) => repeated && !optional)
+        .map(({ field }) => `        if field_${field}.is_empty() { return Err(${badRequest}); }`),
       "        Ok(Self {",
-      ...fields.map(({ field, repeated, optional }) =>
-        `            ${field}: field_${field}${repeated || optional ? "" : `.ok_or_else(|| ${badRequest})?`},`),
+      ...fields.map(
+        ({ field, repeated, optional }) =>
+          `            ${field}: field_${field}${repeated || optional ? "" : `.ok_or_else(|| ${badRequest})?`},`,
+      ),
       "        })",
       "    }",
       "}",
@@ -1687,8 +1993,10 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
     const bodyAliases = new Map();
     let mapType;
     for (const { statusCodes, responses: contents } of responses) {
-      expect(statusCodes === "*" || Number.isInteger(statusCodes) && statusCodes >= 200 && statusCodes <= 599,
-        `Unsupported status "${JSON.stringify(statusCodes)}".`);
+      expect(
+        statusCodes === "*" || (Number.isInteger(statusCodes) && statusCodes >= 200 && statusCodes <= 599),
+        `Unsupported status "${JSON.stringify(statusCodes)}".`,
+      );
       if (statusCodes !== "*") statuses.add(statusCodes);
       for (const content of contents) {
         const body = content.body?.bodyKind === "single" && isVoidType(content.body.type) ? undefined : content.body;
@@ -1704,14 +2012,21 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
           if (selected) {
             mediaTypes.add(contentType);
             variant += selected.variant;
-            if (selected.codec === json && isRecordModelType(body.type) && !body.type.properties.size &&
-                typedScalar(program, body.type.indexer.value)) {
+            if (
+              selected.codec === json &&
+              isRecordModelType(body.type) &&
+              !body.type.properties.size &&
+              typedScalar(program, body.type.indexer.value)
+            ) {
               mapType ??= reserve(stem.startsWith("Get") ? stem.slice(3) : stem + "Body");
               type = mapType;
             } else {
               type = bodyCodec(body, selected.codec, `${stem}${variant}Body`);
-              if (body.type.kind !== "Model" || program.checker.isStdType(body.type, "Array") ||
-                  program.checker.isStdType(body.type, "Record")) {
+              if (
+                body.type.kind !== "Model" ||
+                program.checker.isStdType(body.type, "Array") ||
+                program.checker.isStdType(body.type, "Record")
+              ) {
                 if (!bodyAliases.has(type)) {
                   const suffix = bodyAliases.size ? `${variant}Body` : hasRequestBody ? "ResponseBody" : "Body";
                   const alias = reserve(stem + suffix);
@@ -1731,10 +2046,15 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
     if (mapType) associatedTypes.push(mapType);
     const successes = [...variants.values()].filter(({ statusCodes }) => statusCodes >= 200 && statusCodes < 300);
     const [success] = successes;
-    if (successes.length === 1 &&
-      (!success.body || success.statusCodes === 200 && success.contentType === json) &&
-      [...variants.values()].every((variant) => !variant.headers.length &&
-        (variant === success || !variant.body && (variant.statusCodes === "*" || variant.statusCodes >= 400)))) {
+    if (
+      successes.length === 1 &&
+      (!success.body || (success.statusCodes === 200 && success.contentType === json)) &&
+      [...variants.values()].every(
+        (variant) =>
+          !variant.headers.length &&
+          (variant === success || (!variant.body && (variant.statusCodes === "*" || variant.statusCodes >= 400))),
+      )
+    ) {
       const empty = !success.body;
       support.add("checkedErrorStatus");
       support.add(empty ? "statusResult" : "jsonResult");
@@ -1767,8 +2087,14 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
         const field = rustIdentifier(wire.replaceAll("-", "_"));
         const type = typedScalar(program, property.type);
         const encoding = getEncode(program, property);
-        expect((type === dateTime ? encoding?.encoding === "rfc3339" : !encoding) && isHttpHeaderName(wire) && /^[a-z][a-z0-9_]*$/.test(field) && ["String", "i32", "i64", "serde_json::Number", dateTime].includes(type) &&
-          !fields.has(field), `Unsupported response header "${wire}".`);
+        expect(
+          (type === dateTime ? encoding?.encoding === "rfc3339" : !encoding) &&
+            isHttpHeaderName(wire) &&
+            /^[a-z][a-z0-9_]*$/.test(field) &&
+            ["String", "i32", "i64", "serde_json::Number", dateTime].includes(type) &&
+            !fields.has(field),
+          `Unsupported response header "${wire}".`,
+        );
         fields.set(field, {
           type: property.optional ? `Option<${type}>` : type,
           docs: rustDocs(program, property, "        "),
@@ -1792,13 +2118,15 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
         expression = `xml_response(${status}, ${quote(wire.root)}, ${wire.value})`;
         directResponse = true;
       }
-      const convert = (expr) => directResponse ? expr : `axum::response::IntoResponse::into_response(${expr})`;
+      const convert = (expr) => (directResponse ? expr : `axum::response::IntoResponse::into_response(${expr})`);
       const guards = [];
       if (statusCodes === "*" && (statuses.size || body)) {
         const forbidden = new Set([...statuses, ...(body ? [204, 205, 304] : [])]);
         const guard = `matches!(status.as_u16(), ${[...forbidden].join(" | ")})${body ? " || status.is_informational()" : ""}`;
         const statusPattern = tuple ? "(status)" : " { status, .. }";
-        guards.push(`            Self::${variant}${statusPattern} if ${guard} => axum::response::IntoResponse::into_response(${statusType}::INTERNAL_SERVER_ERROR),`);
+        guards.push(
+          `            Self::${variant}${statusPattern} if ${guard} => axum::response::IntoResponse::into_response(${statusType}::INTERNAL_SERVER_ERROR),`,
+        );
       }
       const responseHeaders = [];
       if (headers.length) support.add("responseHeader");
@@ -1810,39 +2138,68 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
           "                response.headers_mut().insert(axum::http::header::CONTENT_TYPE, content_type);",
         );
       } else if (selected?.header) {
-        responseHeaders.push(`                response.headers_mut().insert(axum::http::header::CONTENT_TYPE, axum::http::HeaderValue::from_static(${quote(selected.header)}));`);
+        responseHeaders.push(
+          `                response.headers_mut().insert(axum::http::header::CONTENT_TYPE, axum::http::HeaderValue::from_static(${quote(selected.header)}));`,
+        );
       }
       for (const { wire, field, type, optional } of values) {
         const value = type === "String" ? `Some(${field})` : `Some(${field}.to_string())`;
         const failed = `!response_header(&mut response, ${quote(wire)}, ${value})`;
         const condition = optional ? `let Some(${field}) = ${field} && ${failed}` : failed;
-        responseHeaders.push(`                if ${condition} {`,
+        responseHeaders.push(
+          `                if ${condition} {`,
           `                    return axum::response::IntoResponse::into_response(${statusType}::INTERNAL_SERVER_ERROR);`,
-          "                }");
+          "                }",
+        );
       }
       renderVariants.push((types) => {
-        const declaration = fields.size === 0 ? [`    ${variant},`] : tuple ? [`    ${variant}(${types[0]}),`] : [
-          `    ${variant} {`, ...[...fields].flatMap(([field, { docs = [] }], index) =>
-            [...docs, `        ${field}: ${types[index]},`]), "    },",
-        ];
+        const declaration =
+          fields.size === 0
+            ? [`    ${variant},`]
+            : tuple
+              ? [`    ${variant}(${types[0]}),`]
+              : [
+                  `    ${variant} {`,
+                  ...[...fields].flatMap(([field, { docs = [] }], index) => [
+                    ...docs,
+                    `        ${field}: ${types[index]},`,
+                  ]),
+                  "    },",
+                ];
         const unbox = fieldNames.flatMap((field, index) =>
           types[index] !== fields.get(field).type && !(field === "body" && selected?.codec === json)
-            ? [`                let ${field} = *${field};`] : []);
+            ? [`                let ${field} = *${field};`]
+            : [],
+        );
         const result = convert(expression);
         const signature = `            Self::${variant}${pattern} =>`;
-        const body = responseHeaders.length ? [`                let mut response = ${result};`, ...responseHeaders, "                response"] : [`                ${result}`];
-        const arms = unbox.length || responseHeaders.length
-          ? [`${signature} {`, ...unbox, ...body, "            }"] : [`${signature} ${result},`];
+        const body = responseHeaders.length
+          ? [`                let mut response = ${result};`, ...responseHeaders, "                response"]
+          : [`                ${result}`];
+        const arms =
+          unbox.length || responseHeaders.length
+            ? [`${signature} {`, ...unbox, ...body, "            }"]
+            : [`${signature} ${result},`];
         return { declaration, arms: [...guards, ...arms] };
       });
     }
     declarations.push(() => {
       const boxed = layout.boxVariants(variantFields);
       const variants = renderVariants.map((render, index) => render(boxed[index]));
-      return ["", `pub enum ${name}${generic} {`, ...variants.flatMap(({ declaration }) => declaration), "}", "",
+      return [
+        "",
+        `pub enum ${name}${generic} {`,
+        ...variants.flatMap(({ declaration }) => declaration),
+        "}",
+        "",
         `impl${mapType ? `<${mapType}: serde::Serialize>` : ""} axum::response::IntoResponse for ${name}${generic} {`,
-        `    fn into_response(self) -> ${responseType} {`, "        match self {", ...variants.flatMap(({ arms }) => arms),
-        "        }", "    }", "}"];
+        `    fn into_response(self) -> ${responseType} {`,
+        "        match self {",
+        ...variants.flatMap(({ arms }) => arms),
+        "        }",
+        "    }",
+        "}",
+      ];
     });
     return { type: `types::${name}${mapType ? `<Self::${mapType}>` : ""}`, accept: mediaTypes.size > 1 };
   }
@@ -1854,12 +2211,16 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
         if (type.kind === "Model" && isArrayModelType(type)) return `FormField::Array(${kind(type.indexer.value)})`;
         const scalar = typedScalar(program, type);
         if (scalar === "String" || scalar === dateTime || stringLiterals(type)) return "FormValue::Text";
-        if (type.kind === "Model" || scalar === "bool" || scalar && /^(?:i|u|f)\d+$/.test(scalar)) return "FormValue::Json";
+        if (type.kind === "Model" || scalar === "bool" || (scalar && /^(?:i|u|f)\d+$/.test(scalar)))
+          return "FormValue::Json";
         throw new UnsupportedBinding(`Unsupported form field "${property.name}" in ${target}.`);
       };
       const value = kind(property.type);
       expect(!value.startsWith("FormField::Array(FormField"), "Nested form arrays are unsupported.");
-      return [resolveEncodedName(program, property, json), value.startsWith("FormField") ? value : `FormField::One(${value})`];
+      return [
+        resolveEncodedName(program, property, json),
+        value.startsWith("FormField") ? value : `FormField::One(${value})`,
+      ];
     });
   }
 
@@ -1880,26 +2241,44 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
     for (const property of type.properties.values()) {
       const field = rustIdentifier(property.name.replaceAll("-", "_"));
       const wireName = xmlName(property);
-      expect(!isAttribute(program, property) && !isUnwrapped(program, property) && !getEncode(program, property),
-        `Unsupported XML encoding on "${model}.${property.name}".`);
+      expect(
+        !isAttribute(program, property) && !isUnwrapped(program, property) && !getEncode(program, property),
+        `Unsupported XML encoding on "${model}.${property.name}".`,
+      );
       const scalar = typedScalar(program, property.type);
       let inner = scalar;
       let into = `value.${field}`;
       let from = into;
       const attributes = [];
       if (stringLiterals(property.type)) {
-        inner = model + field.split("_").map((word) => word[0]?.toUpperCase() + word.slice(1)).join("");
+        inner =
+          model +
+          field
+            .split("_")
+            .map((word) => word[0]?.toUpperCase() + word.slice(1))
+            .join("");
       } else if (property.type.kind === "Model" && isArrayModelType(property.type)) {
         const element = property.type.indexer.value;
         const item = typedScalar(program, element);
         const elementWire = item ? undefined : xmlModel(element);
         const elementName = xmlName(element);
         expect(item !== dateTime, "XML arrays of datetime scalars are unsupported.");
-        inner = reserve(name + field.split("_").map((part) => part[0]?.toUpperCase() + part.slice(1)).join(""));
-        arrays.push("", "#[derive(serde::Serialize, serde::Deserialize)]", `struct ${inner} {`,
+        inner = reserve(
+          name +
+            field
+              .split("_")
+              .map((part) => part[0]?.toUpperCase() + part.slice(1))
+              .join(""),
+        );
+        arrays.push(
+          "",
+          "#[derive(serde::Serialize, serde::Deserialize)]",
+          `struct ${inner} {`,
           `    #[serde(rename = ${quote(elementName)}, default)]`,
-          `    items: Vec<${item ?? elementWire.name}>,`, "}");
-        const map = (expr) => elementWire ? `${expr}.into_iter().map(Into::into).collect()` : expr;
+          `    items: Vec<${item ?? elementWire.name}>,`,
+          "}",
+        );
+        const map = (expr) => (elementWire ? `${expr}.into_iter().map(Into::into).collect()` : expr);
         into = property.optional
           ? `${into}.map(|items| ${inner} { items: ${map("items")} })`
           : `${inner} { items: ${map(into)} }`;
@@ -1911,19 +2290,36 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
       }
       expect(inner, `Unsupported XML property "${model}.${property.name}".`);
       if (property.optional) attributes.push('#[serde(skip_serializing_if = "Option::is_none")]');
-      fields.push({ field, into, from, lines: [
-        `    #[serde(rename = ${quote(wireName)})]`,
-        ...attributes.map((attribute) => `    ${attribute}`),
-        `    ${field}: ${property.optional ? `Option<${inner}>` : inner},`,
-      ] });
+      fields.push({
+        field,
+        into,
+        from,
+        lines: [
+          `    #[serde(rename = ${quote(wireName)})]`,
+          ...attributes.map((attribute) => `    ${attribute}`),
+          `    ${field}: ${property.optional ? `Option<${inner}>` : inner},`,
+        ],
+      });
     }
     wire.lines = [
       ...arrays,
-      "", "#[derive(serde::Serialize, serde::Deserialize)]", `struct ${name} {`, ...fields.flatMap(({ lines }) => lines), "}",
-      ...[[model, name, "into"], [name, model, "from"]].flatMap(([source, dest, direction]) => [
-        "", `impl From<${source}> for ${dest} {`, `    fn from(value: ${source}) -> Self {`, "        Self {",
+      "",
+      "#[derive(serde::Serialize, serde::Deserialize)]",
+      `struct ${name} {`,
+      ...fields.flatMap(({ lines }) => lines),
+      "}",
+      ...[
+        [model, name, "into"],
+        [name, model, "from"],
+      ].flatMap(([source, dest, direction]) => [
+        "",
+        `impl From<${source}> for ${dest} {`,
+        `    fn from(value: ${source}) -> Self {`,
+        "        Self {",
         ...fields.map(({ field, [direction]: expression }) => `            ${field}: ${expression},`),
-        "        }", "    }", "}",
+        "        }",
+        "    }",
+        "}",
       ]),
     ];
     return wire;
@@ -1931,8 +2327,7 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
 
   function xmlName(target) {
     const name = resolveEncodedName(program, target, xml);
-    expect(!getNs(program, target) && /^[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(name),
-      `Unsupported XML name "${name}".`);
+    expect(!getNs(program, target) && /^[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(name), `Unsupported XML name "${name}".`);
     return name;
   }
 
@@ -1950,8 +2345,14 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
       if (!name) {
         name = reserve(`${wire.name}List`);
         xmlLists.set(type.indexer.value, name);
-        declarations.push("", "#[derive(serde::Serialize)]", `struct ${name} {`,
-          `    #[serde(rename = ${quote(wire.root)})]`, `    items: Vec<${wire.name}>,`, "}");
+        declarations.push(
+          "",
+          "#[derive(serde::Serialize)]",
+          `struct ${name} {`,
+          `    #[serde(rename = ${quote(wire.root)})]`,
+          `    items: Vec<${wire.name}>,`,
+          "}",
+        );
       }
       return { root: wire.root + "s", value: `${name} { items: body.into_iter().map(Into::into).collect() }` };
     }
@@ -1960,9 +2361,12 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
   }
 
   return {
-    request, response, associatedTypes, mimeImports,
+    request,
+    response,
+    associatedTypes,
+    mimeImports,
     declarations: () => [
-      ...declarations.flatMap((declaration) => typeof declaration === "function" ? declaration() : declaration),
+      ...declarations.flatMap((declaration) => (typeof declaration === "function" ? declaration() : declaration)),
       ...[...xmlModels.values()].flatMap(({ lines }) => lines),
       ...[...support].flatMap((feature) => ["", ...helpers[feature].trim().split("\n")]),
     ],
@@ -2311,32 +2715,55 @@ fn response_header(
 // Payload model generation.
 const payloadDerives = "#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]";
 
-const lengthBounds = [[getMinLength, "<"], [getMaxLength, ">"]];
-const integerBounds = [[getMinValueAsNumeric, "<"], [getMaxValueAsNumeric, ">"],
-  [getMinValueExclusiveAsNumeric, "<="], [getMaxValueExclusiveAsNumeric, ">="]];
-const structuredBounds = [[getMinItems, "<"], [getMaxItems, ">"]];
+const lengthBounds = [
+  [getMinLength, "<"],
+  [getMaxLength, ">"],
+];
+const integerBounds = [
+  [getMinValueAsNumeric, "<"],
+  [getMaxValueAsNumeric, ">"],
+  [getMinValueExclusiveAsNumeric, "<="],
+  [getMaxValueExclusiveAsNumeric, ">="],
+];
+const structuredBounds = [
+  [getMinItems, "<"],
+  [getMaxItems, ">"],
+];
 const unsupportedPayloadConstraints = [getFormat, getPattern, getMinItems, getMaxItems];
-const payloadConstraints = [...unsupportedPayloadConstraints,
-  ...[...lengthBounds, ...integerBounds].map(([read]) => read)];
+const payloadConstraints = [
+  ...unsupportedPayloadConstraints,
+  ...[...lengthBounds, ...integerBounds].map(([read]) => read),
+];
 
 function hasPayloadConstraints(program, target, constraints = payloadConstraints) {
   return constraints.some((constraint) => constraint(program, target) !== undefined);
 }
 
 function numericLiteralsSatisfyBounds(program, type) {
-  if (type.kind !== "Union" || hasPayloadConstraints(program, type, [...lengthBounds.map(([read]) => read), ...unsupportedPayloadConstraints])) return false;
+  if (
+    type.kind !== "Union" ||
+    hasPayloadConstraints(program, type, [...lengthBounds.map(([read]) => read), ...unsupportedPayloadConstraints])
+  )
+    return false;
   const members = [...type.variants.values()].map(({ type }) => type).filter((member) => !isNullType(member));
-  return members.length > 0 && members.every((member) => member.kind === "Number" && integerBounds.every(([read, op]) => {
-    const limit = read(program, type);
-    if (!limit) return true;
-    const maximum = limit.asBigInt();
-    const value = member.numericValue.asBigInt();
-    if (maximum === null || value === null) return false;
-    if (op === "<") return value >= maximum;
-    if (op === ">") return value <= maximum;
-    if (op === "<=") return value > maximum;
-    return value < maximum;
-  }));
+  return (
+    members.length > 0 &&
+    members.every(
+      (member) =>
+        member.kind === "Number" &&
+        integerBounds.every(([read, op]) => {
+          const limit = read(program, type);
+          if (!limit) return true;
+          const maximum = limit.asBigInt();
+          const value = member.numericValue.asBigInt();
+          if (maximum === null || value === null) return false;
+          if (op === "<") return value >= maximum;
+          if (op === ">") return value <= maximum;
+          if (op === "<=") return value > maximum;
+          return value < maximum;
+        }),
+    )
+  );
 }
 
 const scalarTypes = {
@@ -2370,24 +2797,29 @@ function stringLiterals(type) {
 }
 
 function literalVariant(value) {
-  const name = value.replace(/\+(?=\d)/g, "_plus_").replace(/-(?=\d)/g, "_minus_")
-    .split(/[^a-zA-Z0-9]+/).filter(Boolean)
-    .map((word) => word[0].toUpperCase() + word.slice(1)).join("");
+  const name = value
+    .replace(/\+(?=\d)/g, "_plus_")
+    .replace(/-(?=\d)/g, "_minus_")
+    .split(/[^a-zA-Z0-9]+/)
+    .filter(Boolean)
+    .map((word) => word[0].toUpperCase() + word.slice(1))
+    .join("");
   return /^\d/.test(name) ? `Value${name}` : name;
 }
 
 function renderLiteralEnum(name, values) {
   const variants = values.map(literalVariant);
-  if (!values.every((value) => value.isWellFormed() && !/[\u0000-\u001f]/u.test(value)) ||
-      variants.some((variant) => !/^[A-Z][a-zA-Z0-9]*$/.test(variant) || variant === "Self") ||
-      new Set(variants).size !== values.length) return undefined;
+  if (
+    !values.every((value) => value.isWellFormed() && !/[\u0000-\u001f]/u.test(value)) ||
+    variants.some((variant) => !/^[A-Z][a-zA-Z0-9]*$/.test(variant) || variant === "Self") ||
+    new Set(variants).size !== values.length
+  )
+    return undefined;
   return [
-    "", "#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]",
+    "",
+    "#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]",
     `pub enum ${name} {`,
-    ...values.flatMap((value, index) => [
-      `    #[serde(rename = ${JSON.stringify(value)})]`,
-      `    ${variants[index]},`,
-    ]),
+    ...values.flatMap((value, index) => [`    #[serde(rename = ${JSON.stringify(value)})]`, `    ${variants[index]},`]),
     "}",
   ];
 }
@@ -2405,16 +2837,20 @@ function payloadFieldBounds(program, field, scalar, array = scalar.startsWith("V
   for (const [read, comparison] of lengthBounds) {
     const bound = read(program, field);
     if (bound === undefined) continue;
-    expect(["String", "url::Url"].includes(scalar) && Number.isSafeInteger(bound) && bound >= 0,
-      "Length constraints require a string with representable bounds.");
+    expect(
+      ["String", "url::Url"].includes(scalar) && Number.isSafeInteger(bound) && bound >= 0,
+      "Length constraints require a string with representable bounds.",
+    );
     const value = scalar === "String" ? "value" : "value.as_str()";
     if (comparison !== "<" || bound !== 0) checks.push([`${value}.chars().count()`, comparison, bound]);
   }
   for (const [read, comparison] of structuredBounds) {
     const bound = read(program, field);
     if (bound === undefined) continue;
-    expect(array && Number.isSafeInteger(bound) && bound >= 0,
-      "Item count constraints require an array with representable bounds.");
+    expect(
+      array && Number.isSafeInteger(bound) && bound >= 0,
+      "Item count constraints require an array with representable bounds.",
+    );
     if (comparison !== "<" || bound !== 0) checks.push(["value.len()", comparison, bound]);
   }
   for (const [read, comparison] of integerBounds) {
@@ -2436,16 +2872,21 @@ function payloadFieldBounds(program, field, scalar, array = scalar.startsWith("V
     expect(number !== undefined, "Numeric constraints require bounds within the Rust integer range.");
     const [, sign, width] = /^([iu])(8|16|32|64)$/.exec(scalar);
     const limit = 1n << BigInt(Number(width) - Number(sign === "i"));
-    if (comparison === "<" && BigInt(number) === (sign === "i" ? -limit : 0n) ||
-        comparison === ">" && BigInt(number) === limit - 1n) continue;
+    if (
+      (comparison === "<" && BigInt(number) === (sign === "i" ? -limit : 0n)) ||
+      (comparison === ">" && BigInt(number) === limit - 1n)
+    )
+      continue;
     checks.push(["*value", comparison, number]);
   }
   return checks;
 }
 
 function renderPayloadBounds(name, type, scalar, optional, nullable, checks, patterns) {
-  const localType = (type) => type.replace(/(?<!:)\b[A-Z][A-Za-z0-9_]*\b(?!:)/g, (ident) =>
-    ["String", "Option", "Vec", "Box"].includes(ident) ? ident : `super::${ident}`);
+  const localType = (type) =>
+    type.replace(/(?<!:)\b[A-Z][A-Za-z0-9_]*\b(?!:)/g, (ident) =>
+      ["String", "Option", "Vec", "Box"].includes(ident) ? ident : `super::${ident}`,
+    );
   type = localType(type);
   const fieldType = optional ? `Option<${type}>` : type;
   const validation = (borrow, layers, errorType) => {
@@ -2454,29 +2895,42 @@ function renderPayloadBounds(name, type, scalar, optional, nullable, checks, pat
     const pattern = "Some(".repeat(layers) + "value" + ")".repeat(layers);
     return [`        if let ${pattern} = ${borrow}value {`, `            ${validate("value")}`, "        }"];
   };
-  const reference = scalar === "String" ? "str" : scalar.startsWith("Vec<") ? `[${localType(scalar.slice(4, -1))}]` : localType(scalar);
+  const reference =
+    scalar === "String" ? "str" : scalar.startsWith("Vec<") ? `[${localType(scalar.slice(4, -1))}]` : localType(scalar);
   return [
-    "", `mod ${name} {`, `    fn validate(value: &${reference}) -> Result<(), &'static str> {`,
-    ...(checks.length ? [
-      `        if ${checks.map((bound) => renderBoundCheck(...bound)).join(" || ")} {`,
-      '            return Err("value is outside the TypeSpec bounds");',
-      "        }",
-    ] : []),
+    "",
+    `mod ${name} {`,
+    `    fn validate(value: &${reference}) -> Result<(), &'static str> {`,
+    ...(checks.length
+      ? [
+          `        if ${checks.map((bound) => renderBoundCheck(...bound)).join(" || ")} {`,
+          '            return Err("value is outside the TypeSpec bounds");',
+          "        }",
+        ]
+      : []),
     ...patterns.flatMap((pattern, index) => [
       `        static PATTERN_${index}: std::sync::OnceLock<Result<regex::Regex, regex::Error>> = std::sync::OnceLock::new();`,
       `        let pattern = PATTERN_${index}.get_or_init(|| regex::Regex::new(${quote(pattern)})).as_ref().map_err(|_| "invalid schema pattern")?;`,
       `        if !pattern.is_match(${scalar === "String" ? "value" : "value.as_str()"}) { return Err("value does not match its pattern"); }`,
     ]),
-    "        Ok(())", "    }", "",
+    "        Ok(())",
+    "    }",
+    "",
     "    pub(super) fn deserialize<'de, D: serde::Deserializer<'de>>(",
-    "        deserializer: D,", `    ) -> Result<${fieldType}, D::Error> {`,
+    "        deserializer: D,",
+    `    ) -> Result<${fieldType}, D::Error> {`,
     `        let value: ${type} = serde::Deserialize::deserialize(deserializer)?;`,
     ...validation("&", Number(nullable), "de"),
-    `        Ok(${optional ? "Some(value)" : "value"})`, "    }", "",
+    `        Ok(${optional ? "Some(value)" : "value"})`,
+    "    }",
+    "",
     "    pub(super) fn serialize<S: serde::Serializer>(",
-    `        value: &${fieldType}, serializer: S,`, "    ) -> Result<S::Ok, S::Error> {",
+    `        value: &${fieldType}, serializer: S,`,
+    "    ) -> Result<S::Ok, S::Error> {",
     ...validation("", Number(optional) + Number(nullable), "ser"),
-    "        serde::Serialize::serialize(value, serializer)", "    }", "}",
+    "        serde::Serialize::serialize(value, serializer)",
+    "    }",
+    "}",
   ];
 }
 
@@ -2492,18 +2946,37 @@ function createPayloadLayout() {
   const variantSizeDifference = 192;
   const named = new Map();
   const aliases = new Map();
-  const scalar = new Map(Object.entries({
-    "()": [0, 1], bool: [1, 1, true], i8: [1, 1], u8: [1, 1],
-    i16: [2, 2], u16: [2, 2], i32: [4, 4], u32: [4, 4], f32: [4, 4],
-    i64: [8, 8], u64: [8, 8], f64: [8, 8],
-    String: [24, 8, true], Vec: [24, 8, true], Box: [8, 8, true],
-    Base64Bytes: [24, 8, true], "std::collections::BTreeMap": [24, 8, true],
-    "axum::body::Bytes": [32, 8, true], "axum::http::HeaderValue": [40, 8, true],
-    [statusType]: [2, 2, true], [dateTime]: [16, 8], Rfc3339DateTime: [16, 8],
-    IsoDate: [4, 2], ServerSentEvents: [16, 8, true],
-    "serde_json::Number": [24, 8, true], "serde_json::Value": [32, 8, true],
-    "url::Url": [88, 8, true],
-  }));
+  const scalar = new Map(
+    Object.entries({
+      "()": [0, 1],
+      bool: [1, 1, true],
+      i8: [1, 1],
+      u8: [1, 1],
+      i16: [2, 2],
+      u16: [2, 2],
+      i32: [4, 4],
+      u32: [4, 4],
+      f32: [4, 4],
+      i64: [8, 8],
+      u64: [8, 8],
+      f64: [8, 8],
+      String: [24, 8, true],
+      Vec: [24, 8, true],
+      Box: [8, 8, true],
+      Base64Bytes: [24, 8, true],
+      "std::collections::BTreeMap": [24, 8, true],
+      "axum::body::Bytes": [32, 8, true],
+      "axum::http::HeaderValue": [40, 8, true],
+      [statusType]: [2, 2, true],
+      [dateTime]: [16, 8],
+      Rfc3339DateTime: [16, 8],
+      IsoDate: [4, 2],
+      ServerSentEvents: [16, 8, true],
+      "serde_json::Number": [24, 8, true],
+      "serde_json::Value": [32, 8, true],
+      "url::Url": [88, 8, true],
+    }),
+  );
   const alignTo = (size, align) => Math.ceil(size / align) * align;
 
   function measure(type) {
@@ -2524,12 +2997,15 @@ function createPayloadLayout() {
 
   function boxVariants(variants) {
     const fields = variants.map((types) => types.map((type) => ({ type, size: measure(type)[0] })));
-    const variantsBySize = fields.map((fields) => ({ fields, size: fields.reduce((total, { size }) => total + size, 0) }));
+    const variantsBySize = fields.map((fields) => ({
+      fields,
+      size: fields.reduce((total, { size }) => total + size, 0),
+    }));
     while (variantsBySize.length > 1) {
       variantsBySize.sort((a, b) => b.size - a.size);
       const [largest, next] = variantsBySize;
       if (largest.size - next.size <= variantSizeDifference) break;
-      const field = largest.fields.reduce((a, b) => a.size < b.size ? b : a);
+      const field = largest.fields.reduce((a, b) => (a.size < b.size ? b : a));
       if (field.size <= 8) break;
       largest.size -= field.size - 8;
       field.type = `Box<${field.type}>`;
@@ -2555,7 +3031,15 @@ function createPayloadLayout() {
   };
 }
 
-function renderPayloadModels(program, payloadModels, reservedTypeNames, rustIdentifier, reportUnsupported, wireTypes, layout) {
+function renderPayloadModels(
+  program,
+  payloadModels,
+  reservedTypeNames,
+  rustIdentifier,
+  reportUnsupported,
+  wireTypes,
+  layout,
+) {
   const payloadNames = new Map([...payloadModels].map(([name, type]) => [type, name]));
   const declarations = new Map();
   const modelTypes = new Map();
@@ -2620,8 +3104,8 @@ function renderPayloadModels(program, payloadModels, reservedTypeNames, rustIden
     if (existing) return existing;
     const active = rendering.get(key);
     if (active) return indirect ? active : `Box<${active}>`;
-    const name = localOneOf ? nameHint : payloadNames.get(type) ?? (type.name ? rustModelName(type.name) : nameHint);
-    if (!name || reservedTypeNames.has(name) || modelTypes.has(name) && modelTypes.get(name) !== key) {
+    const name = localOneOf ? nameHint : (payloadNames.get(type) ?? (type.name ? rustModelName(type.name) : nameHint));
+    if (!name || reservedTypeNames.has(name) || (modelTypes.has(name) && modelTypes.get(name) !== key)) {
       return unsupported(target, `Cannot allocate a distinct Rust type name for "${name ?? nameHint}".`);
     }
     modelTypes.set(name, key);
@@ -2682,7 +3166,10 @@ function renderPayloadModels(program, payloadModels, reservedTypeNames, rustIden
       ...(exclusive ? renderExclusiveDeserializer(name, members, discriminatorTags(type, target, variants)) : []),
     ];
     declarations.set(key, { name, declaration });
-    unionMembers.set(name, unboxed.map(([variant, rust], index) => [variant, rust, variants[index].type, boxed[index][0] !== rust]));
+    unionMembers.set(
+      name,
+      unboxed.map(([variant, rust], index) => [variant, rust, variants[index].type, boxed[index][0] !== rust]),
+    );
     return name;
   }
 
@@ -2720,7 +3207,9 @@ function renderPayloadModels(program, payloadModels, reservedTypeNames, rustIden
       if (inner !== undefined) return `Some(${inner})`;
     }
     if (value.valueKind === "ArrayValue" && rust.startsWith("Vec<")) {
-      const members = value.values.map((member) => modelDefault(member, rust.slice(4, -1), source.indexer?.value ?? source));
+      const members = value.values.map((member) =>
+        modelDefault(member, rust.slice(4, -1), source.indexer?.value ?? source),
+      );
       if (members.every((member) => member !== undefined)) return `vec![${members.join(", ")}]`;
     }
     if (value.valueKind === "ObjectValue") {
@@ -2742,8 +3231,7 @@ function renderPayloadModels(program, payloadModels, reservedTypeNames, rustIden
 
   function renderModel(model, nameHint, indirect = false) {
     const name = payloadNames.get(model) ?? (model.name ? rustModelName(model.name) : nameHint);
-    if (!name || name === "Self" ||
-        ["String", "Option", "Result", "Vec"].includes(name)) {
+    if (!name || name === "Self" || ["String", "Option", "Result", "Vec"].includes(name)) {
       return unsupported(model, "Expected a named JSON payload model with a usable Rust type name.");
     }
     if (rendering.has(model)) {
@@ -2785,14 +3273,19 @@ function renderPayloadModels(program, payloadModels, reservedTypeNames, rustIden
         let field = /^[a-z]/.test(normalized) ? normalized : `field_${normalized}`;
         while (fieldNames.has(field)) field += "_";
         const wireName = resolveEncodedName(program, property, "application/json");
-        if (!/^[a-z][a-z0-9_]*$/.test(field) || fieldNames.has(field) ||
-            !wireName.isWellFormed() || /[\u0000-\u001f]/u.test(wireName)) {
+        if (
+          !/^[a-z][a-z0-9_]*$/.test(field) ||
+          fieldNames.has(field) ||
+          !wireName.isWellFormed() ||
+          /[\u0000-\u001f]/u.test(wireName)
+        ) {
           unsupported(property, "Expected a distinct JSON property that can be represented in Rust.");
           continue;
         }
         const encoding = getEncode(program, property);
         const nullableType = nullableMember(program, property.type, property);
-        const unixTimestamp = encoding?.encoding === "unixTimestamp" &&
+        const unixTimestamp =
+          encoding?.encoding === "unixTimestamp" &&
           program.checker.isStdType(encoding.type, "integer") &&
           typedScalar(program, nullableType ?? property.type) === dateTime;
         if (encoding && !unixTimestamp) {
@@ -2800,7 +3293,7 @@ function renderPayloadModels(program, payloadModels, reservedTypeNames, rustIden
           continue;
         }
         const values = stringLiterals(property.type);
-        let type = unixTimestamp ? nullableType ? `Option<${dateTime}>` : dateTime : undefined;
+        let type = unixTimestamp ? (nullableType ? `Option<${dateTime}>` : dateTime) : undefined;
         if (values) {
           type = name + operationTypeStem(field);
           const declaration = renderLiteralEnum(type, values);
@@ -2825,8 +3318,12 @@ function renderPayloadModels(program, payloadModels, reservedTypeNames, rustIden
           for (let value = property.type; value; value = value.kind === "Scalar" ? value.baseScalar : undefined) {
             targets.push(value);
           }
-          checks = targets.flatMap((target) => payloadFieldBounds(program, target, scalar, isArrayModelType(nullableType ?? property.type)));
-          patterns = [...new Set(targets.map((target) => getPattern(program, target)).filter((pattern) => pattern !== undefined))].map((pattern) => {
+          checks = targets.flatMap((target) =>
+            payloadFieldBounds(program, target, scalar, isArrayModelType(nullableType ?? property.type)),
+          );
+          patterns = [
+            ...new Set(targets.map((target) => getPattern(program, target)).filter((pattern) => pattern !== undefined)),
+          ].map((pattern) => {
             expect(["String", "url::Url"].includes(scalar), "Pattern constraints require a string or URL.");
             const translated = portablePattern(pattern);
             expect(translated, `Unsupported payload regex pattern "${pattern}".`);
@@ -2860,10 +3357,14 @@ function renderPayloadModels(program, payloadModels, reservedTypeNames, rustIden
           const second = "jiff::fmt::serde::timestamp::second";
           if (property.optional && nullable) {
             hasOptionalNullableUnixTimestamp = true;
-            fields.push(`    #[serde(${defaultAttribute}, with = "optional_nullable_unix_timestamp", skip_serializing_if = "Option::is_none")]`);
+            fields.push(
+              `    #[serde(${defaultAttribute}, with = "optional_nullable_unix_timestamp", skip_serializing_if = "Option::is_none")]`,
+            );
           } else if (property.optional) {
             hasOptionalUnixTimestamp = true;
-            fields.push(`    #[serde(${defaultAttribute}, deserialize_with = "deserialize_optional_unix_timestamp", serialize_with = "${second}::optional::serialize", skip_serializing_if = "Option::is_none")]`);
+            fields.push(
+              `    #[serde(${defaultAttribute}, deserialize_with = "deserialize_optional_unix_timestamp", serialize_with = "${second}::optional::serialize", skip_serializing_if = "Option::is_none")]`,
+            );
           } else {
             fields.push(`    #[serde(with = "${second}::${nullable ? "optional" : "required"}")]`);
           }
@@ -2871,7 +3372,10 @@ function renderPayloadModels(program, payloadModels, reservedTypeNames, rustIden
           const key = JSON.stringify([type, property.optional, checks, patterns]);
           if (!validations.has(key)) {
             const name = `payload_bounds_${validations.size + 1}`;
-            validations.set(key, { name, lines: renderPayloadBounds(name, type, scalar, property.optional, nullable, checks, patterns) });
+            validations.set(key, {
+              name,
+              lines: renderPayloadBounds(name, type, scalar, property.optional, nullable, checks, patterns),
+            });
           }
           const { name } = validations.get(key);
           const skip = property.optional ? ', skip_serializing_if = "Option::is_none"' : "";
@@ -2880,7 +3384,9 @@ function renderPayloadModels(program, payloadModels, reservedTypeNames, rustIden
           fields.push(`    #[serde(${defaultAttribute}, skip_serializing_if = "Option::is_none")]`);
         } else if (property.optional) {
           hasOptionalFields = true;
-          fields.push(`    #[serde(${defaultAttribute}, deserialize_with = "deserialize_optional", skip_serializing_if = "Option::is_none")]`);
+          fields.push(
+            `    #[serde(${defaultAttribute}, deserialize_with = "deserialize_optional", skip_serializing_if = "Option::is_none")]`,
+          );
         } else if (type.startsWith("Option<")) {
           fields.push('    #[serde(deserialize_with = "serde::Deserialize::deserialize")]');
         }
@@ -2901,18 +3407,12 @@ function renderPayloadModels(program, payloadModels, reservedTypeNames, rustIden
           if (item) {
             const fieldType = `std::collections::BTreeMap<String, ${item}>`;
             fieldTypes.push(fieldType);
-            fields.push('    #[serde(flatten)]', `    pub ${field}: ${fieldType},`);
+            fields.push("    #[serde(flatten)]", `    pub ${field}: ${fieldType},`);
           }
         }
       }
       layout.struct(name, fieldTypes);
-      declaration = [
-        ...rustDocs(program, model, ""),
-        payloadDerives,
-        `pub struct ${name} {`,
-        ...fields,
-        "}",
-      ];
+      declaration = [...rustDocs(program, model, ""), payloadDerives, `pub struct ${name} {`, ...fields, "}"];
     }
 
     rendering.delete(model);
@@ -2942,7 +3442,12 @@ function renderPayloadModels(program, payloadModels, reservedTypeNames, rustIden
   }
   if (hasOptionalUnixTimestamp) contents.push("", ...helpers.optionalUnixTimestamp.trim().split("\n"));
   if (hasOptionalNullableUnixTimestamp) contents.push("", ...helpers.optionalNullableUnixTimestamp.trim().split("\n"));
-  return [...contents, ...[...validations.values()].flatMap(({ lines }) => lines), ...literals, ...defaults.flatMap((line) => ["", line])];
+  return [
+    ...contents,
+    ...[...validations.values()].flatMap(({ lines }) => lines),
+    ...literals,
+    ...defaults.flatMap((line) => ["", line]),
+  ];
 }
 
 function renderNumericEnum(name, values, type = "i64") {
@@ -2971,7 +3476,9 @@ function renderNumericEnum(name, values, type = "i64") {
 }
 
 function renderExclusiveDeserializer(name, members, discriminator) {
-  return discriminator ? renderDiscriminatedDeserializer(name, members, discriminator) : renderOneOfDeserializer(name, members);
+  return discriminator
+    ? renderDiscriminatedDeserializer(name, members, discriminator)
+    : renderOneOfDeserializer(name, members);
 }
 
 // Dispatches on a string discriminator instead of trying every variant, so errors name the bad tag

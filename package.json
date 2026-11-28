@@ -5,7 +5,9 @@
     "test": "node --test test/axum-emitter.test.mjs",
     "regen": "node test/regen.mjs",
     "test:openapi": "node test/compile-openapi.mjs",
-    "test:upstream": "node test/compile-upstream.mjs"
+    "test:upstream": "node test/compile-upstream.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
     "@typespec/compiler": "1.18.0",
@@ -18,6 +20,7 @@
     "@typespec/sse": "0.88.0",
     "@typespec/versioning": "0.88.0",
     "@typespec/xml": "0.88.0",
+    "prettier": "3.10.1",
     "yaml": "2.9.1"
   }
 }

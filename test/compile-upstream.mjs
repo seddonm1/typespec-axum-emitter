@@ -20,14 +20,15 @@ try {
   const specs = join(project, "specs");
   await cp(suite, specs, { recursive: true });
   const entries = await readdir(specs, { recursive: true, withFileTypes: true });
-  const fixtures = entries.filter((entry) => entry.isFile() && entry.name === "main.tsp")
-    .map((entry) => join(entry.parentPath, entry.name)).sort();
+  const fixtures = entries
+    .filter((entry) => entry.isFile() && entry.name === "main.tsp")
+    .map((entry) => join(entry.parentPath, entry.name))
+    .sort();
   if (!fixtures.length) throw new Error(`No main.tsp fixtures found in ${suite}`);
 
   await mkdir(join(project, "tests"));
   const example = join(root, "examples/openai");
-  await Promise.all(["Cargo.toml", "Cargo.lock"].map((name) =>
-    copyFile(join(example, name), join(project, name))));
+  await Promise.all(["Cargo.toml", "Cargo.lock"].map((name) => copyFile(join(example, name), join(project, name))));
 
   let generated = 0;
   let unsupported = 0;
@@ -47,8 +48,9 @@ try {
         outputDir: join(project, "generated", testName),
         options: { axum: { stub: true } },
       });
-      const errors = [...configDiagnostics, ...program.diagnostics]
-        .filter((diagnostic) => diagnostic.severity === "error");
+      const errors = [...configDiagnostics, ...program.diagnostics].filter(
+        (diagnostic) => diagnostic.severity === "error",
+      );
       if (errors.length) {
         const rejected = errors.every((diagnostic) => diagnostic.code === "axum/unsupported");
         if (rejected) unsupported++;
@@ -63,12 +65,10 @@ try {
       const files = await readdir(join(project, rustPath));
       const api = files.find((file) => file.endsWith("_api.rs"));
       if (!api) throw new Error("Missing generated API module.");
-      await writeFile(join(project, "tests", `${testName}.rs`), [
-        "#[allow(dead_code)]",
-        `#[path = "../${rustPath}/${api}"]`,
-        "mod generated;",
-        "",
-      ].join("\n"));
+      await writeFile(
+        join(project, "tests", `${testName}.rs`),
+        ["#[allow(dead_code)]", `#[path = "../${rustPath}/${api}"]`, "mod generated;", ""].join("\n"),
+      );
       generated++;
       console.log(`Generated  ${name} → ${testName}`);
     } catch (error) {
@@ -87,7 +87,9 @@ try {
     if (rust.error) throw rust.error;
     rustPassed = rust.status === 0;
   }
-  console.log(`\n${fixtures.length} fixtures: ${generated} generated, ${unsupported} unsupported, ${failures} fixture failures.`);
+  console.log(
+    `\n${fixtures.length} fixtures: ${generated} generated, ${unsupported} unsupported, ${failures} fixture failures.`,
+  );
   if (generated) console.log(`Rust compile and router tests: ${rustPassed ? "passed" : "failed"}.`);
   if (requireAll && unsupported) console.error("Full coverage check failed: unsupported fixtures remain.");
   if (!rustPassed || failures || (requireAll && unsupported)) process.exitCode = 1;

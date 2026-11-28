@@ -1,0 +1,21 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      typespec:
+        patterns: ["@typespec/*"]
+  - package-ecosystem: cargo
+    directories:
+      - /examples/petstore
+      - /examples/pokeapi
+      - /examples/github
+      - /examples/openai
+    schedule:
+      interval: weekly
