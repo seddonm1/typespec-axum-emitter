@@ -58,7 +58,7 @@ has its own limitations. [Importer notes](#typespec-importer)
 | Bodies | JSON, XML models, URL-encoded request forms, and supported text and binary media types | URL-encoded responses, XML attributes, XML namespaces, and unwrapped XML lists |
 | Multipart | Required request bodies with named parts, including files and repeated parts | Optional multipart bodies, per-part headers, and multipart responses |
 | Responses | Explicit status codes from `200` to `599`, default responses, and typed server-sent events | Informational responses, status ranges such as `2XX`, and server-sent event request bodies |
-| Payload models | Plain JSON models, arrays, string-keyed maps, literal enums, and `@oneOf` unions | Model inheritance, `@discriminator` models and unions, and arbitrary property encodings |
+| Payload models | Plain JSON models, arrays, string-keyed maps, literal enums, and `@oneOf` unions. Imported discriminator metadata selects the variant by tag when every variant has a required, distinct string-literal tag field | Model inheritance, native `@discriminator` models and unions, and arbitrary property encodings |
 | Model field validation | Numeric `@minValue` and `@maxValue`, including their exclusive forms. String `@minLength` and `@maxLength`, array `@minItems` and `@maxItems`, and supported `@pattern` regexes | Cross-field rules, custom `@format` validators, and regex backreferences |
 | Parameter validation | Inclusive min/max on integer query parameters. Numeric bounds, string lengths, and supported regexes on path parameters | Exclusive query bounds and query string length or pattern validation |
 | Multipart validation | Required parts and numeric or string length bounds declared on scalar part types | Part pattern and item-count constraints, and variant-specific required fields |
@@ -154,6 +154,11 @@ dispatch for `?beta=true`. The example serves `GET /models` with a demo bearer
 token and stubs the remaining handlers. Strict Clippy flagged large generated
 enums and indentation in imported docs.
 [TypeSpec contract](examples/openai/typespec/openai.tsp) · [App](examples/openai/src/main.rs) · [Pinned OpenAPI](https://github.com/openai/openai-openapi/blob/4f17927eb7dc9208b17cfeacf0a125a649850ebc/openapi.json)
+
+In the generated bindings, 124 discriminated unions dispatch on their tag.
+Unknown or missing tags produce a clear error, and the chosen variant reports
+its own validation failures. The remaining exclusive unions, which lack a
+usable tag field, still try each variant and require exactly one match.
 
 The 31 outbound webhook definitions, selected discriminator mappings, and
 some schema defaults are retained as `x-openapi-*` metadata. The multipart

@@ -33,6 +33,7 @@ import {
   serializeValueAsJson,
 } from "@typespec/compiler";
 import { getAllHttpServices, getHeaderFieldName, getHttpPart, isSharedRoute } from "@typespec/http";
+import { getExtensions } from "@typespec/openapi";
 import { getOneOf } from "@typespec/openapi3";
 import { getNs, isAttribute, isUnwrapped } from "@typespec/xml";
 
@@ -2678,11 +2679,34 @@ function renderPayloadModels(program, payloadModels, reservedTypeNames, rustIden
       `pub enum ${name} {`,
       ...members.map(([variant, type]) => `    ${variant}(${type}),`),
       "}",
-      ...(exclusive ? renderOneOfDeserializer(name, members) : []),
+      ...(exclusive ? renderExclusiveDeserializer(name, members, discriminatorTags(type, target, variants)) : []),
     ];
     declarations.set(key, { name, declaration });
     unionMembers.set(name, unboxed.map(([variant, rust], index) => [variant, rust, variants[index].type, boxed[index][0] !== rust]));
     return name;
+  }
+
+  // Resolves the imported discriminator property and each variant's literal tag. Returns
+  // undefined unless every variant is a model with a required, disjoint string-literal tag.
+  function discriminatorTags(type, target, variants) {
+    let property;
+    for (const entity of new Set([target, type])) {
+      const extensions = getExtensions(program, entity);
+      for (const key of ["x-openapi-discriminator", "x-github-discriminator"]) {
+        property ??= extensions.get(key)?.propertyName;
+      }
+    }
+    if (typeof property !== "string" || !property) return;
+    const seen = new Set();
+    const tags = [];
+    for (const { type: member } of variants) {
+      const field = member.kind === "Model" ? member.properties.get(property) : undefined;
+      const values = field && !field.optional ? stringLiterals(field.type) : undefined;
+      if (!values?.length || values.some((value) => seen.has(value) || !/^[\x20-\x7e]+$/.test(value))) return;
+      for (const value of values) seen.add(value);
+      tags.push(values);
+    }
+    return { property, tags };
   }
 
   function modelDefault(value, rust, source, literals = literalTypes.get(rust)) {
@@ -2940,6 +2964,32 @@ function renderNumericEnum(name, values, type = "i64") {
     `    fn from(value: ${name}) -> Self {`,
     "        match value {",
     ...members.map(([variant, value]) => `            ${name}::${variant} => ${value},`),
+    "        }",
+    "    }",
+    "}",
+  ];
+}
+
+function renderExclusiveDeserializer(name, members, discriminator) {
+  return discriminator ? renderDiscriminatedDeserializer(name, members, discriminator) : renderOneOfDeserializer(name, members);
+}
+
+// Dispatches on a string discriminator instead of trying every variant, so errors name the bad tag
+// and the chosen variant reports its own validation failure.
+function renderDiscriminatedDeserializer(name, members, { property, tags }) {
+  return [
+    "",
+    `impl<'de> serde::Deserialize<'de> for ${name} {`,
+    "    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {",
+    "        let input = serde_json::Value::deserialize(deserializer)?;",
+    `        match input.get(${quote(property)}).and_then(serde_json::Value::as_str) {`,
+    ...members.flatMap(([variant, type], index) => [
+      `            Some(${tags[index].map(quote).join(" | ")}) => {`,
+      `                <${type} as serde::Deserialize>::deserialize(&input).map(Self::${variant}).map_err(serde::de::Error::custom)`,
+      "            }",
+    ]),
+    `            Some(other) => Err(serde::de::Error::custom(format!("unknown value {other:?} for discriminator ${property}"))),`,
+    `            None => Err(serde::de::Error::custom(${quote(`missing string discriminator ${property}`)})),`,
     "        }",
     "    }",
     "}",

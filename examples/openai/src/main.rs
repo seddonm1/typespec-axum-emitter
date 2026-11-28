@@ -3531,4 +3531,37 @@ mod tests {
         let response = app.oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     }
+
+    #[test]
+    fn discriminated_unions_dispatch_on_their_tag() {
+        use super::open_ai_api::types::ChatCompletionRequestAssistantMessageContentPart as Part;
+
+        let text: Part = serde_json::from_str(r#"{"type":"text","text":"hi"}"#).unwrap();
+        assert!(matches!(
+            text,
+            Part::ChatCompletionRequestMessageContentPartText(_)
+        ));
+        let refusal: Part = serde_json::from_str(r#"{"type":"refusal","refusal":"no"}"#).unwrap();
+        assert!(matches!(
+            refusal,
+            Part::ChatCompletionRequestMessageContentPartRefusal(_)
+        ));
+
+        let unknown = serde_json::from_str::<Part>(r#"{"type":"audio"}"#).unwrap_err();
+        assert!(
+            unknown
+                .to_string()
+                .contains(r#"unknown value "audio" for discriminator type"#)
+        );
+        let missing = serde_json::from_str::<Part>(r#"{"text":"hi"}"#).unwrap_err();
+        assert!(
+            missing
+                .to_string()
+                .contains("missing string discriminator type")
+        );
+        // The selected variant reports its own failure instead of "matches no oneOf variant".
+        let invalid = serde_json::from_str::<Part>(r#"{"type":"text"}"#).unwrap_err();
+        assert!(invalid.to_string().contains("text"), "{invalid}");
+        assert!(!invalid.to_string().contains("oneOf"));
+    }
 }
