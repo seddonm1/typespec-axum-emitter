@@ -141,8 +141,10 @@ description. The server provides a sample response for `GET /zen` and uses
 stubs for the remaining handlers. Import repairs handle nullable objects and
 overlapping model fields. Some schema-level `readOnly` annotations, array-item
 defaults, and a discriminator are retained as `x-github-*` metadata. The
-pinned description contains no machine-readable security schemes, so the
-generated router has no GitHub auth checks.
+retained discriminator names a sibling field, so its union keeps the
+try-each-variant deserializer. The pinned description contains no
+machine-readable security schemes, so the generated router has no GitHub auth
+checks.
 [TypeSpec contract](examples/github/typespec/github.tsp) · [App](examples/github/src/main.rs) · [Pinned OpenAPI](https://github.com/github/rest-api-description/blob/d560905bbf50d79e40d6a006ce2e5834cfd86a31/descriptions/api.github.com/api.github.com.json) · [Missing security schemes issue #237, closed](https://github.com/github/rest-api-description/issues/237)
 
 ### OpenAI
