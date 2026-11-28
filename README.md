@@ -196,6 +196,8 @@ npm run test:openapi -- \
 - `npm test` checks generator diagnostics and compares the output for each
   `test/golden/*.tsp` fixture with its checked-in `.rs` file. Run
   `UPDATE_GOLDEN=1 npm test` to accept intended changes.
+- `npm run test:golden` compiles every golden fixture with warnings denied and
+  runs its generated router test.
 - `npm run regen` regenerates every example. CI fails if the checked-in
   bindings differ from the emitter's output.
 - `npm run test:openapi -- spec1.yaml spec2.json spec3.tsp` checks every method

@@ -23,6 +23,7 @@ jobs:
       - run: npm ci
       - run: npm run format:check
       - run: npm test
+      - run: npm run test:golden
       - run: >
           npm run test:openapi --
           examples/petstore/typespec/petstore.tsp

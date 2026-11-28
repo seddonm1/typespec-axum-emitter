@@ -2608,12 +2608,14 @@ pub(super) fn body_media(headers: &axum::http::HeaderMap) -> Result<Option<super
 }
 `,
   form: `
+#[allow(dead_code)]
 #[derive(Clone, Copy)]
 enum FormValue {
     Text,
     Json,
 }
 
+#[allow(dead_code)]
 enum FormField {
     One(FormValue),
     Array(FormValue),

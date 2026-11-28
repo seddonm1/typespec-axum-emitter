@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "test": "node --test test/axum-emitter.test.mjs",
+    "test:golden": "RUSTFLAGS='-D warnings' node test/compile-openapi.mjs test/golden/*.tsp",
     "regen": "node test/regen.mjs",
     "test:openapi": "node test/compile-openapi.mjs",
     "test:upstream": "node test/compile-upstream.mjs",
