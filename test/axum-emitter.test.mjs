@@ -312,6 +312,41 @@ test("rejects unsupported codecs with the affected route", async (context) => {
   await assert.rejects(access(join(project, "axum/test_service_api.rs")), { code: "ENOENT" });
 });
 
+test("service option selects one of several services", async (context) => {
+  const project = await createTestProject(context);
+  const spec = join(project, "main.tsp");
+  await writeFile(
+    spec,
+    `
+    import "@typespec/http";
+    using Http;
+    @service namespace Upstream {
+      model Item { name: string; }
+      @get @route("/items") op items(): Item[];
+    }
+    @service namespace Picked {
+      @get @route("/first") op first(): Upstream.Item;
+    }
+  `,
+  );
+  const ambiguous = compile(spec, project);
+  assert.equal(ambiguous.status, 1, ambiguous.log);
+  assert.match(ambiguous.log, /Expected one named @service with HTTP operations/);
+
+  await writeFile(join(project, "tspconfig.yaml"), "options:\n  axum:\n    service: Picked\n");
+  const { status, log } = compile(spec, project);
+  assert.equal(status, 0, log);
+  const rust = await readFile(join(project, "axum/picked_api.rs"), "utf8");
+  assert.match(rust, /"\/first"/);
+  assert.doesNotMatch(rust, /"\/items"/);
+  assert.match(rust, /pub struct Item\b/);
+
+  await writeFile(join(project, "tspconfig.yaml"), "options:\n  axum:\n    service: Missing\n");
+  const missing = compile(spec, project);
+  assert.equal(missing.status, 1, missing.log);
+  assert.match(missing.log, /Expected one @service named Missing with HTTP operations/);
+});
+
 // Golden output: every test/golden/*.tsp must emit exactly its checked-in .rs file.
 // Run with UPDATE_GOLDEN=1 to rewrite the expected files.
 const golden = join(root, "test/golden");

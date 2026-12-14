@@ -100,6 +100,7 @@ export const $lib = createTypeSpecLibrary({
       additionalProperties: false,
       properties: {
         stub: { type: "boolean" },
+        service: { type: "string", nullable: true },
       },
     },
   },
@@ -124,14 +125,24 @@ export async function $onEmit({ program, emitterOutputDir, options }) {
     $lib.reportDiagnostic(program, { code: "unsupported", target, format: { reason } });
   };
 
-  const [service] = services;
+  // `service` picks one service by namespace name, so a contract can import
+  // another service's models without emitting its operations.
+  const selected = options.service
+    ? services.filter((candidate) => candidate.namespace.name === options.service)
+    : services;
+  const [service] = selected;
   if (
-    services.length !== 1 ||
+    selected.length !== 1 ||
     !isService(program, service.namespace) ||
     !/^[A-Z][A-Za-z0-9]*$/.test(service.namespace.name) ||
     !service.operations.length
   ) {
-    reportUnsupported(NoTarget, "Expected one named @service with HTTP operations.");
+    reportUnsupported(
+      NoTarget,
+      options.service
+        ? `Expected one @service named ${options.service} with HTTP operations.`
+        : "Expected one named @service with HTTP operations.",
+    );
     return;
   }
 

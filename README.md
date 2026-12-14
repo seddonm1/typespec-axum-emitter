@@ -43,6 +43,10 @@ module.
 Pass `--option axum.stub=true` to emit a stub implementation with
 `unimplemented!()` handlers and a router test for Cargo.
 
+Pass `--option axum.service=Name` when the program has several services, for
+example when your contract imports another API's TypeSpec to reuse its models.
+The emitter generates only the named service's operations and the models they use.
+
 ## Feature support
 
 The table describes what the Axum emitter accepts from TypeSpec. Unsupported
