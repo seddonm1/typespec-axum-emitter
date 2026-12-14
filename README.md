@@ -47,6 +47,10 @@ Pass `--option axum.service=Name` when the program has several services, for
 example when your contract imports another API's TypeSpec to reuse its models.
 The emitter generates only the named service's operations and the models they use.
 
+Pass `--option axum.deny-unknown-fields=true` to reject request fields the
+contract does not declare: payload models get `#[serde(deny_unknown_fields)]`.
+Models with an indexer (`...Record<T>`) keep accepting extra properties.
+
 ## Feature support
 
 The table describes what the Axum emitter accepts from TypeSpec. Unsupported

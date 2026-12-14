@@ -101,6 +101,7 @@ export const $lib = createTypeSpecLibrary({
       properties: {
         stub: { type: "boolean" },
         service: { type: "string", nullable: true },
+        "deny-unknown-fields": { type: "boolean" },
       },
     },
   },
@@ -321,6 +322,7 @@ export async function $onEmit({ program, emitterOutputDir, options }) {
     reportUnsupported,
     wireTypes,
     layout,
+    options["deny-unknown-fields"] === true,
   );
   if (program.hasError() || program.compilerOptions.dryRun) return;
 
@@ -3052,6 +3054,7 @@ function renderPayloadModels(
   reportUnsupported,
   wireTypes,
   layout,
+  denyUnknownFields,
 ) {
   const payloadNames = new Map([...payloadModels].map(([name, type]) => [type, name]));
   const declarations = new Map();
@@ -3425,7 +3428,16 @@ function renderPayloadModels(
         }
       }
       layout.struct(name, fieldTypes);
-      declaration = [...rustDocs(program, model, ""), payloadDerives, `pub struct ${name} {`, ...fields, "}"];
+      // Serde cannot deny unknown fields beside a flattened map, and an indexer already accepts them.
+      const strict = denyUnknownFields && !model.indexer ? ["#[serde(deny_unknown_fields)]"] : [];
+      declaration = [
+        ...rustDocs(program, model, ""),
+        payloadDerives,
+        ...strict,
+        `pub struct ${name} {`,
+        ...fields,
+        "}",
+      ];
     }
 
     rendering.delete(model);

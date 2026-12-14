@@ -347,6 +347,32 @@ test("service option selects one of several services", async (context) => {
   assert.match(missing.log, /Expected one @service named Missing with HTTP operations/);
 });
 
+test("deny-unknown-fields closes payload models without an indexer", async (context) => {
+  const project = await createTestProject(context);
+  const spec = join(project, "main.tsp");
+  await writeFile(
+    spec,
+    `
+    import "@typespec/http";
+    using Http;
+    @service namespace Strict;
+    model Closed { name: string; nested?: Inner; }
+    model Inner { size: int32; }
+    model Open { name: string; ...Record<string>; }
+    @post @route("/closed") op closed(@body body: Closed): Inner;
+    @post @route("/open") op open(@body body: Open): Inner;
+  `,
+  );
+  await writeFile(join(project, "tspconfig.yaml"), "options:\n  axum:\n    deny-unknown-fields: true\n");
+  const { status, log } = compile(spec, project);
+  assert.equal(status, 0, log);
+  const rust = await readFile(join(project, "axum/strict_api.rs"), "utf8");
+  for (const name of ["Closed", "Inner"]) {
+    assert.match(rust, new RegExp(`#\\[serde\\(deny_unknown_fields\\)\\]\\s*pub struct ${name} \\{`));
+  }
+  assert.doesNotMatch(rust, /#\[serde\(deny_unknown_fields\)\]\s*pub struct Open \{/);
+});
+
 // Golden output: every test/golden/*.tsp must emit exactly its checked-in .rs file.
 // Run with UPDATE_GOLDEN=1 to rewrite the expected files.
 const golden = join(root, "test/golden");
