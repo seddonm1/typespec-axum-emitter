@@ -117,6 +117,17 @@ export const $lib = createTypeSpecLibrary({
   },
 });
 
+/**
+ * Emitter entry point. Selects the HTTP service (optionally by `service`), converts each
+ * operation into a trait method and route, renders the payload models and authorization
+ * types, formats the result with rustfmt, and writes `<service>_api.rs`. Anything the
+ * emitter cannot represent is reported as an `unsupported` diagnostic and nothing is written.
+ *
+ * @param {object} context Emitter context from the TypeSpec compiler.
+ * @param {object} context.program The compiled TypeSpec program.
+ * @param {string} context.emitterOutputDir Directory the Rust file is written to.
+ * @param {object} context.options Emitter options (`stub`, `service`, `deny-unknown-fields`).
+ */
 export async function $onEmit({ program, emitterOutputDir, options }) {
   const [services, diagnostics] = getAllHttpServices(program);
   program.reportDiagnostics(diagnostics);
@@ -286,13 +297,17 @@ export async function $onEmit({ program, emitterOutputDir, options }) {
       );
       routes.set(shape, route);
     }
+    // The trait method and its stub implementation carry the same documentation.
+    const methodDocs = (indent) => [
+      ...rustDocs(program, operation, indent),
+      ...bindings.headers.map(
+        ({ name: header, optional }) =>
+          `${indent}/// Request header: \`${header}\` (${optional ? "optional" : "required"}).`,
+      ),
+    ];
     methods.push(
       [
-        ...rustDocs(program, operation, "    "),
-        ...bindings.headers.map(
-          ({ name: header, optional }) =>
-            `    /// Request header: \`${header}\` (${optional ? "optional" : "required"}).`,
-        ),
+        ...methodDocs("    "),
         `    fn ${name}(`,
         ...argumentsList.map((argument) => `        ${argument},`),
         `    ) -> impl Future<Output = ${response}> + Send;`,
@@ -301,6 +316,7 @@ export async function $onEmit({ program, emitterOutputDir, options }) {
     if (options.stub) {
       stubMethods.push(
         [
+          ...methodDocs("        "),
           `        async fn ${name}(`,
           ...argumentsList.map((argument) => `            _${argument},`),
           `        )${response === "()" ? "" : ` -> ${response}`} {`,
@@ -322,7 +338,7 @@ export async function $onEmit({ program, emitterOutputDir, options }) {
     reportUnsupported,
     wireTypes,
     layout,
-    options["deny-unknown-fields"] === true,
+    options["deny-unknown-fields"] !== false,
   );
   if (program.hasError() || program.compilerOptions.dryRun) return;
 
@@ -450,11 +466,23 @@ export async function $onEmit({ program, emitterOutputDir, options }) {
   });
 }
 
+/**
+ * Renders a `use` declaration, using braces when several names are imported.
+ */
 function renderImport(module, names) {
   const items = names.length === 1 ? names[0] : `{${names.join(", ")}}`;
   return `use ${module}::${items};`;
 }
 
+/**
+ * Renders one `.get(...)`-style route call. Operations that share a route (by content type
+ * or query value) are rendered with a dispatching handler instead.
+ *
+ * @param {string} verb Axum routing method name, such as `get` or `post`.
+ * @param {object} handler Handler description, or a group of shared-route alternatives.
+ * @param {string} indent Indentation prefix for each emitted line.
+ * @returns {string[]} Lines of Rust.
+ */
 function renderRouteHandler(verb, handler, indent) {
   if (handler.alternatives || handler.selection?.query) {
     return renderSharedHandler(verb, handler.alternatives ?? [handler], indent);
@@ -465,6 +493,13 @@ function renderRouteHandler(verb, handler, indent) {
   return body;
 }
 
+/**
+ * Decides whether an operation can join an existing handler on the same method and path.
+ * Both must have identical authorization, and the request must be distinguishable: a
+ * different value for the same query parameter, or disjoint request content types.
+ *
+ * @returns {boolean}
+ */
 function canShareHandler(existing, selection, authorization) {
   if (JSON.stringify(existing.authorization) !== JSON.stringify(authorization)) return false;
   return (existing.alternatives ?? [existing]).every(({ selection: prior }) => {
@@ -482,6 +517,12 @@ function canShareHandler(existing, selection, authorization) {
   });
 }
 
+/**
+ * Renders the handler expression for one operation: either the bare trait method, or a
+ * closure that wraps its `Result` into a JSON or status-only response.
+ *
+ * @returns {string[]} Lines of Rust.
+ */
 function renderHandler({ name, responseResult, argumentsList }, indent) {
   if (!responseResult) return [`T::${name}`];
   const args = argumentsList.map((argument) => argument.split(":")[0]).join(", ");
@@ -493,6 +534,13 @@ function renderHandler({ name, responseResult, argumentsList }, indent) {
   return [`|${args}| async move {`, `${indent}    ${response}`, `${indent}}`];
 }
 
+/**
+ * Renders a handler for operations that share a verb and path. It dispatches on the
+ * `?name=value` query selector first, then on the request `Content-Type`, and delegates to
+ * the matching operation's handler. Falls back to 415 or 404 when nothing matches.
+ *
+ * @returns {string[]} Lines of Rust.
+ */
 function renderSharedHandler(verb, handlers, indent) {
   const candidates = handlers.filter(({ selection }) => !selection.query);
   const mediaDispatch = candidates.length > 1;
@@ -532,6 +580,12 @@ function renderSharedHandler(verb, handlers, indent) {
   return lines;
 }
 
+/**
+ * Renders the `compile_test` module for `stub` output: a stub trait implementation whose
+ * handlers are `unimplemented!()`, plus a test that builds the router.
+ *
+ * @returns {string[]} Lines of Rust, or none when there are no methods.
+ */
 function renderCompileTest(traitName, methods, hasAuthorization, associatedTypes) {
   if (!methods.length) return [];
   return [
@@ -568,6 +622,13 @@ function renderCompileTest(traitName, methods, hasAuthorization, associatedTypes
   ];
 }
 
+/**
+ * Renders a query-string struct together with its `FromRequestParts` implementation. The
+ * implementation decodes the query, parses bracketed object parameters, and applies
+ * integer bound checks, returning 400 on failure.
+ *
+ * @returns {string[]} Lines of Rust.
+ */
 function renderQueryModel({ name, fields, validation, validationError, enumLines, objects }) {
   return [
     "",
@@ -619,6 +680,12 @@ function renderQueryModel({ name, fields, validation, validationError, enumLines
   ];
 }
 
+/**
+ * Renders the helpers that build 400 responses for failed query validation. A fallback
+ * `{code, message}` body is emitted only when some operation lacks its own error model.
+ *
+ * @returns {string[]} Lines of Rust, empty when no query validation exists.
+ */
 function renderQueryError(queryModels) {
   const validatedQueries = [...queryModels.values()].filter(({ validation }) => validation.length);
   if (!validatedQueries.length) return [];
@@ -650,6 +717,9 @@ function renderQueryError(queryModels) {
   ];
 }
 
+/**
+ * Converts a TypeSpec name to `snake_case`, splitting acronyms and camelCase boundaries.
+ */
 function snakeCase(name) {
   return name
     .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
@@ -657,11 +727,18 @@ function snakeCase(name) {
     .toLowerCase();
 }
 
+/**
+ * Converts a name to a snake_case Rust identifier, suffixing `_` when it is a keyword.
+ */
 function rustIdentifier(name) {
   const snake = snakeCase(name.replace(/[-/']/g, "_"));
   return rustKeywords.has(snake) ? `${snake}_` : snake;
 }
 
+/**
+ * Builds the Rust method name for an operation, prefixing any enclosing interface and
+ * namespaces below the service namespace so that same-named operations stay distinct.
+ */
 function scopedOperationName(operation, serviceNamespace) {
   const names = [operation.name];
   if (operation.interface) names.unshift(operation.interface.name);
@@ -675,6 +752,9 @@ function scopedOperationName(operation, serviceNamespace) {
   return rustIdentifier(names.join("_"));
 }
 
+/**
+ * Converts a snake_case name to PascalCase, for deriving type names from operations.
+ */
 function operationTypeStem(name) {
   return name
     .split("_")
@@ -682,6 +762,11 @@ function operationTypeStem(name) {
     .join("");
 }
 
+/**
+ * Maps a TypeSpec model name to a valid Rust type name.
+ *
+ * @returns {string|undefined} The PascalCase name, or `undefined` if the name cannot be mapped.
+ */
 function rustModelName(name) {
   name = name.replace(/^_+/, "");
   if (/^[A-Z][A-Za-z0-9]*$/.test(name)) return name;
@@ -690,6 +775,14 @@ function rustModelName(name) {
   }
 }
 
+/**
+ * Translates an operation's path, query and header parameters into Rust. Produces route
+ * patterns, the path and query extractors (with validation and any helper enums or
+ * structs), header requirements, and the query selector used by shared routes.
+ *
+ * @returns {Array} A one-element array with the translated parameters, or
+ * `[undefined, reason]` when the parameters are unsupported.
+ */
 function rustParameters(program, endpoint, operationName, wireTypes) {
   const queryFields = [];
   const queryValidation = [];
@@ -885,6 +978,12 @@ function rustParameters(program, endpoint, operationName, wireTypes) {
   ];
 }
 
+/**
+ * Converts a TypeSpec path into an Axum route, replacing capture segments with `{}`.
+ *
+ * @returns {string|undefined} The route shape, or `undefined` for unsupported paths such as
+ * partial-segment captures or characters Axum cannot route.
+ */
 function axumRouteShape(path, captures) {
   const segments = path.slice(1).split("/");
   const isCapture = (segment) => captures.includes(segment);
@@ -901,12 +1000,21 @@ function axumRouteShape(path, captures) {
   return "/" + segments.map((segment) => (isCapture(segment) ? "{}" : segment)).join("/");
 }
 
+/**
+ * Maps `string`, `int32`, and `int64`/`integer` to their Rust types.
+ */
 function rustScalar(program, type) {
   if (program.checker.isStdType(type, "string")) return "String";
   if (program.checker.isStdType(type, "int32")) return "i32";
   if (program.checker.isStdType(type, "int64") || program.checker.isStdType(type, "integer")) return "i64";
 }
 
+/**
+ * Maps a scalar used by a path, query or header parameter to its Rust type, walking up the
+ * scalar's base types. Registers the date/time wire wrappers it needs in `wireTypes`.
+ *
+ * @returns {string|undefined} The Rust type, or `undefined` when unsupported or custom-encoded.
+ */
 function parameterScalar(program, type, wireTypes) {
   for (let scalar = type; scalar?.kind === "Scalar"; scalar = scalar.baseScalar) {
     if (getEncode(program, scalar)) return;
@@ -924,6 +1032,13 @@ function parameterScalar(program, type, wireTypes) {
   }
 }
 
+/**
+ * Maps an object-valued query parameter (for example `metadata[key]=value`) to either a
+ * `BTreeMap<String, String>` or a generated struct of simple scalar fields.
+ *
+ * @returns {object|undefined} The Rust type and any struct lines, or `undefined` when the
+ * model has constraints, inheritance or fields the query form cannot express.
+ */
 function queryObjectType(program, type, name) {
   if (type.kind !== "Model" || isArrayModelType(type) || type.baseModel || hasPayloadConstraints(program, type)) return;
   if (type.indexer) {
@@ -957,6 +1072,12 @@ function queryObjectType(program, type, name) {
   return { type: name, lines: [...lines, "}"], members, named: true };
 }
 
+/**
+ * Maps a two-variant union used as a parameter. Handles a literal or list of the same
+ * literals in an exploded query, and `string | integer` unions in a path.
+ *
+ * @returns {object|undefined} The Rust type, its declaration lines and names, or `undefined`.
+ */
 function parameterUnion(program, union, kind, explode, stem) {
   const variants = [...union.variants.values()].map(({ type }) => type);
   if (kind === "query" && explode && variants.length === 2) {
@@ -1032,6 +1153,13 @@ function parameterUnion(program, union, kind, explode, stem) {
   return { type: stem, names: literals ? [stem, itemType] : [stem], lines };
 }
 
+/**
+ * Renders a deserializer for a path parameter that enforces numeric bounds, string
+ * lengths and regex patterns. Throws an unsupported-binding error for other constraints.
+ *
+ * @returns {object|undefined} The function name and its Rust lines, or `undefined` when the
+ * parameter has no constraints.
+ */
 function pathFieldValidation(program, property, type, name) {
   const targets = [property];
   for (let scalar = property.type; scalar?.kind === "Scalar"; scalar = scalar.baseScalar) targets.push(scalar);
@@ -1073,6 +1201,13 @@ function pathFieldValidation(program, property, type, name) {
   };
 }
 
+/**
+ * Checks that a TypeSpec `@pattern` also works as a Rust `regex` pattern and normalizes
+ * `\d` to `[0-9]`.
+ *
+ * @returns {string|undefined} The translated pattern, or `undefined` when it uses lookaround,
+ * flags, backreferences, non-ASCII characters or other unportable syntax.
+ */
 function portablePattern(pattern) {
   if (pattern === "^(?![\\s\\S]*[\\r\\n])[a-zA-Z0-9_.-]+$") pattern = "^[a-zA-Z0-9_.-]+$";
   if (
@@ -1089,6 +1224,10 @@ function portablePattern(pattern) {
   return pattern.replace(/\\(d|\\|.)/g, (escape, token) => (token === "d" ? "[0-9]" : escape));
 }
 
+/**
+ * Renders a numeric default as an integer literal, or `undefined` when it is outside the
+ * range of the Rust integer type (`i8` to `u64`).
+ */
 function rustIntegerValue(value, type) {
   const match = /^([iu])(8|16|32|64)$/.exec(type);
   if (!match) return;
@@ -1098,6 +1237,12 @@ function rustIntegerValue(value, type) {
   if (integer !== null && integer >= (signed ? -limit : 0n) && integer < limit) return integer.toString();
 }
 
+/**
+ * Renders a TypeSpec default value as a Rust expression of the given type (strings,
+ * numbers, booleans, null, arrays and literal enum members).
+ *
+ * @returns {string|undefined} The Rust expression, or `undefined` when it cannot be represented.
+ */
 function rustDefault(value, type, literals) {
   if (type.startsWith("Option<")) {
     if (value.valueKind === "NullValue") return "None";
@@ -1126,6 +1271,13 @@ function rustDefault(value, type, literals) {
   }
 }
 
+/**
+ * Renders `@summary` and `@doc` text as Rust doc comments, adjusting Markdown so Rustdoc
+ * renders it correctly.
+ *
+ * @param {string} prefix Comment marker: `///` for items or `//!` for the module.
+ * @returns {string[]} Lines of Rust, empty when the target has no documentation.
+ */
 function rustDocs(program, target, indent, prefix = "///") {
   const summary = getSummary(program, target)?.trim();
   const description = getDoc(program, target)?.trim();
@@ -1165,6 +1317,9 @@ function rustDocs(program, target, indent, prefix = "///") {
   );
 }
 
+/**
+ * Returns the Rust model name of a body that is a single `application/json` model.
+ */
 function jsonModel(body) {
   if (
     body?.bodyKind === "single" &&
@@ -1177,6 +1332,13 @@ function jsonModel(body) {
   }
 }
 
+/**
+ * Finds the model the service uses for 400 responses when it is shaped like
+ * `{ code: int32, message: string }`, so failed query validation can return the
+ * service's own error type.
+ *
+ * @returns {string|undefined} The Rust model name, or `undefined` if there is none.
+ */
 function queryValidationErrorModel(program, responses) {
   const response =
     responses.find(({ statusCodes }) => statusCodes === 400) ??
@@ -1200,10 +1362,21 @@ function queryValidationErrorModel(program, responses) {
 }
 
 // Authorization middleware.
+/**
+ * Tests whether `name` is a valid HTTP header field name (an RFC 9110 token).
+ */
 function isHttpHeaderName(name) {
   return /^[!#$%&'*+.^_\u0060|~0-9a-z-]+$/i.test(name);
 }
 
+/**
+ * Converts an operation's authentication into credential requirements. The result is a
+ * list of alternatives, each a list of requirements, which the router checks before the body
+ * is decoded.
+ *
+ * @returns {Array} `[alternatives]` where `undefined` means anonymous, or
+ * `[undefined, reason]` for an unsupported scheme.
+ */
 function rustAuthorization(authentication) {
   if (!authentication) return [undefined];
   const alternatives = [];
@@ -1253,10 +1426,22 @@ function rustAuthorization(authentication) {
   return [alternatives];
 }
 
+/**
+ * Renders the shared authorization types, including Basic or query API key support only
+ * when some operation uses them.
+ *
+ * @param {Set<string>} sources Credential sources used by the service.
+ */
 function renderAuthorization(sources) {
   return ["", ...authorizationTypes(sources.has("Basic"), sources.has("QueryApiKey")).trim().split("\n")];
 }
 
+/**
+ * Renders the `route_layer` that runs the caller's authorizer against the credential
+ * alternatives of one route.
+ *
+ * @returns {string[]} Lines of Rust.
+ */
 function renderAuthLayer(alternatives, indent) {
   return [
     `${indent}.route_layer(axum::middleware::from_fn_with_state(`,
@@ -1281,6 +1466,13 @@ function renderAuthLayer(alternatives, indent) {
   ];
 }
 
+/**
+ * Source text for the authorization types and request middleware (credentials, errors,
+ * the `Authorizer` trait and `authorize_request`).
+ *
+ * @param {boolean} basic Include HTTP Basic credential support.
+ * @param {boolean} queryApiKey Include query-string API key support.
+ */
 function authorizationTypes(basic, queryApiKey) {
   return `
 /// Credentials for the verifier. Treat these values as secrets.
@@ -1484,6 +1676,10 @@ const responseType = "axum::response::Response";
 const dateTime = "jiff::Timestamp";
 const quote = JSON.stringify;
 
+/**
+ * Derives an enum variant name from a media type, for example `application/json` becomes
+ * `ApplicationJson`.
+ */
 function mimeVariant(contentType) {
   return contentType
     .split(/[^a-z0-9]+/i)
@@ -1491,6 +1687,14 @@ function mimeVariant(contentType) {
     .join("");
 }
 
+/**
+ * Classifies a media type for a request or response body.
+ *
+ * @param {string} contentType The media type.
+ * @param {"request"|"response"} direction Whether the body is sent or received.
+ * @param {string} contentKind The body's content kind, such as `text` or `bytes`.
+ * @returns {object|undefined} The variant name and codec, or `undefined` when unsupported.
+ */
 function bodyMediaType(contentType, direction, contentKind) {
   if (Object.hasOwn(media, contentType)) {
     if (direction === "response" && contentType === form) return;
@@ -1518,6 +1722,9 @@ function bodyMediaType(contentType, direction, contentKind) {
   if (codec) return { variant: mimeVariant(contentType), codec, header: contentType };
 }
 
+/**
+ * Tests whether a scalar derives from `bytes` without a custom encoding.
+ */
 function isBinaryScalar(program, type) {
   for (let scalar = type; scalar?.kind === "Scalar"; scalar = scalar.baseScalar) {
     if (getEncode(program, scalar)) return false;
@@ -1528,10 +1735,20 @@ function isBinaryScalar(program, type) {
 
 class UnsupportedBinding extends Error {}
 
+/**
+ * Asserts that a contract feature is supported. Throws `UnsupportedBinding`, which the
+ * emitter reports as an `axum/unsupported` diagnostic.
+ */
 function expect(condition, message) {
   if (!condition) throw new UnsupportedBinding(message);
 }
 
+/**
+ * For a two-member union of a type and `null`, returns the non-null type.
+ *
+ * @returns {object|undefined} The non-null member, or `undefined` if the union is anything else
+ * or an exclusive `@oneOf` whose members overlap.
+ */
 function nullableMember(program, type, target = type) {
   if (type.kind !== "Union" || type.variants.size !== 2) return;
   const members = [...type.variants.values()].map(({ type }) => type);
@@ -1542,6 +1759,17 @@ function nullableMember(program, type, target = type) {
   if (disjoint || (!getOneOf(program, type) && !getOneOf(program, target))) return member;
 }
 
+/**
+ * Builds the converter between TypeSpec HTTP bodies and responses and Rust types. Its closures
+ * translate request bodies (JSON, XML, forms, multipart, binary, text), responses (status codes,
+ * headers, server-sent events) and the supporting extractors, collecting the declarations,
+ * trait associated types and helper code the generated module needs.
+ *
+ * @param {object} program The compiled TypeSpec program.
+ * @param {Map} payloadModels Payload models that need generated Rust types.
+ * @param {Set<string>} names Reserved Rust type names, updated as types are generated.
+ * @returns {object} The converter functions, plus the declarations and associated types it collected.
+ */
 function createTypedHttp(program, payloadModels, names, rustIdentifier, wireTypes, modelNames, layout) {
   const declarations = [];
   const associatedTypes = [];
@@ -2750,10 +2978,17 @@ const payloadConstraints = [
   ...[...lengthBounds, ...integerBounds].map(([read]) => read),
 ];
 
+/**
+ * Tests whether any of the given constraint decorators is set on a target.
+ */
 function hasPayloadConstraints(program, target, constraints = payloadConstraints) {
   return constraints.some((constraint) => constraint(program, target) !== undefined);
 }
 
+/**
+ * Tests whether a union of numeric literals already fits the target's numeric bounds, so no
+ * runtime check is needed.
+ */
 function numericLiteralsSatisfyBounds(program, type) {
   if (
     type.kind !== "Union" ||
@@ -2799,6 +3034,12 @@ const scalarTypes = {
   numeric: "serde_json::Number",
 };
 
+/**
+ * Returns the distinct string values of a string enum, a union of string literals, or a single
+ * literal.
+ *
+ * @returns {string[]|undefined} The values, or `undefined` if the type is not made of strings.
+ */
 function stringLiterals(type) {
   if (type.kind === "Enum") {
     const values = [...type.members.values()].map((member) => member.value ?? member.name);
@@ -2811,6 +3052,9 @@ function stringLiterals(type) {
   }
 }
 
+/**
+ * Derives a Rust enum variant name from a literal value (`"gpt-4"` becomes `Gpt4`).
+ */
 function literalVariant(value) {
   const name = value
     .replace(/\+(?=\d)/g, "_plus_")
@@ -2822,6 +3066,12 @@ function literalVariant(value) {
   return /^\d/.test(name) ? `Value${name}` : name;
 }
 
+/**
+ * Renders a Rust enum for a set of string literals, with `serde(rename)` on each variant.
+ *
+ * @returns {string[]|undefined} Lines of Rust, or `undefined` when the values do not make valid
+ * unique variants.
+ */
 function renderLiteralEnum(name, values) {
   const variants = values.map(literalVariant);
   if (
@@ -2839,6 +3089,11 @@ function renderLiteralEnum(name, values) {
   ];
 }
 
+/**
+ * Maps a payload scalar to its Rust type, including `utcDateTime` and the `scalarTypes` table.
+ *
+ * @returns {string|undefined} The Rust type, or `undefined` for unknown or custom-encoded scalars.
+ */
 function typedScalar(program, type) {
   for (let scalar = type; scalar?.kind === "Scalar"; scalar = scalar.baseScalar) {
     if (getEncode(program, scalar)) return;
@@ -2847,6 +3102,12 @@ function typedScalar(program, type) {
   }
 }
 
+/**
+ * Collects the runtime checks implied by a field's length, numeric and item-count bounds.
+ * Throws an unsupported-binding error for bounds the Rust type cannot check.
+ *
+ * @returns {Array} Tuples of `[value expression, comparison, bound]` that reject a value.
+ */
 function payloadFieldBounds(program, field, scalar, array = scalar.startsWith("Vec<")) {
   const checks = [];
   for (const [read, comparison] of lengthBounds) {
@@ -2897,6 +3158,91 @@ function payloadFieldBounds(program, field, scalar, array = scalar.startsWith("V
   return checks;
 }
 
+/**
+ * Appends `_2`, `_3`, … to a name until it is not in `taken`.
+ */
+function uniqueName(name, taken) {
+  let candidate = name;
+  for (let count = 2; taken.has(candidate); count++) candidate = `${name}_${count}`;
+  return candidate;
+}
+
+/**
+ * Names the validation module for a constrained payload field after its constraints, for
+ * example `optional_string_max_len_2000` or `i32_min_0_max_100`. Fields with identical
+ * constraints share one module.
+ *
+ * @param {string} scalar The Rust type, without any `Option` wrapper.
+ * @param {boolean} optional Whether the property is optional.
+ * @param {boolean} nullable Whether the value may be `null`.
+ * @param {Array} checks Bound checks as `[value expression, comparison, bound]` tuples.
+ * @param {string[]} patterns Regex patterns the value must match.
+ * @returns {string|undefined} A snake_case name, or `undefined` when a bound has no readable form.
+ */
+function payloadBoundsName(scalar, optional, nullable, checks, patterns) {
+  const number = (text) => {
+    const match = /^(-?)(\d+)(?:\.(\d+))?(?:_f(?:32|64))?$/.exec(text);
+    if (match) return `${match[1] ? "neg" : ""}${match[2]}${match[3] ? `p${match[3]}` : ""}`;
+  };
+  const words = (type) =>
+    snakeCase(type.replace(/^(?:\w+::)*/, "").replace(/<(.*)>/, "_of_$1"))
+      .replace(/[^a-z0-9_]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .split("_")
+      .slice(-3)
+      .join("_");
+  const subject = scalar.startsWith("Vec<")
+    ? `${words(scalar.slice(4, -1))}_list`
+    : scalar === "serde_json::Number"
+      ? "number"
+      : words(scalar);
+  const parts = [optional ? "optional" : "", nullable ? "nullable" : "", subject];
+  for (const [value, comparison, bound] of checks) {
+    const decimal = /^"(-?\d+(?:\.\d+)?)"\.parse/.exec(bound);
+    const text = number(decimal ? decimal[1] : String(bound));
+    if (text === undefined) return;
+    const length = /\.len\(\)$|\.count\(\)$/.test(value);
+    const kind = length
+      ? {
+          "<": `min_${scalar.startsWith("Vec<") ? "items" : "len"}`,
+          ">": `max_${scalar.startsWith("Vec<") ? "items" : "len"}`,
+        }[comparison]
+      : { "<": "min", ">": "max", "<=": "above", ">=": "below" }[comparison];
+    if (!kind) return;
+    parts.push(kind, text);
+  }
+  if (patterns.length) parts.push(patterns.length === 1 ? "pattern" : `${patterns.length}_patterns`);
+  return parts.filter(Boolean).join("_");
+}
+
+/**
+ * Words the error for a failed bound check, naming the limit that was broken, for example
+ * `value must be at most 500 characters`.
+ *
+ * @param {string} value The Rust expression that is compared.
+ * @param {string} comparison The comparison that rejects the value (`<`, `>`, `<=` or `>=`).
+ * @param {string|number} bound The limit, as Rust source.
+ * @param {string} scalar The Rust type being checked.
+ * @returns {string}
+ */
+function boundMessage(value, comparison, bound, scalar) {
+  const decimal = /^"(-?[\d.]+)"\.parse/.exec(bound);
+  const limit = decimal ? decimal[1] : String(bound).replace(/_f(?:32|64)$/, "");
+  if (/\.len\(\)$|\.count\(\)$/.test(value)) {
+    const unit = scalar.startsWith("Vec<") ? "item" : "character";
+    return `value must have ${comparison === "<" ? "at least" : "at most"} ${limit} ${unit}${limit === "1" ? "" : "s"}`;
+  }
+  const relation = { "<": "at least", ">": "at most", "<=": "greater than", ">=": "less than" }[comparison];
+  return `value must be ${relation} ${limit}`;
+}
+
+/**
+ * Renders a validation module for one constrained field, with `serialize` and `deserialize`
+ * functions used through `#[serde(with = ...)]`, so bounds and regex patterns apply in both
+ * directions.
+ *
+ * @returns {string[]} Lines of Rust.
+ */
 function renderPayloadBounds(name, type, scalar, optional, nullable, checks, patterns) {
   const localType = (type) =>
     type.replace(/(?<!:)\b[A-Z][A-Za-z0-9_]*\b(?!:)/g, (ident) =>
@@ -2916,17 +3262,15 @@ function renderPayloadBounds(name, type, scalar, optional, nullable, checks, pat
     "",
     `mod ${name} {`,
     `    fn validate(value: &${reference}) -> Result<(), &'static str> {`,
-    ...(checks.length
-      ? [
-          `        if ${checks.map((bound) => renderBoundCheck(...bound)).join(" || ")} {`,
-          '            return Err("value is outside the TypeSpec bounds");',
-          "        }",
-        ]
-      : []),
+    ...checks.flatMap((bound) => [
+      `        if ${renderBoundCheck(...bound)} {`,
+      `            return Err(${quote(boundMessage(...bound, scalar))});`,
+      "        }",
+    ]),
     ...patterns.flatMap((pattern, index) => [
       `        static PATTERN_${index}: std::sync::OnceLock<Result<regex::Regex, regex::Error>> = std::sync::OnceLock::new();`,
       `        let pattern = PATTERN_${index}.get_or_init(|| regex::Regex::new(${quote(pattern)})).as_ref().map_err(|_| "invalid schema pattern")?;`,
-      `        if !pattern.is_match(${scalar === "String" ? "value" : "value.as_str()"}) { return Err("value does not match its pattern"); }`,
+      `        if !pattern.is_match(${scalar === "String" ? "value" : "value.as_str()"}) { return Err(${quote(`value does not match the pattern ${pattern}`)}); }`,
     ]),
     "        Ok(())",
     "    }",
@@ -2949,6 +3293,9 @@ function renderPayloadBounds(name, type, scalar, optional, nullable, checks, pat
   ];
 }
 
+/**
+ * Renders a failing-bound condition, using `.is_empty()` for a minimum length of one.
+ */
 function renderBoundCheck(value, comparison, bound) {
   if (comparison === "<" && bound === 1 && value.endsWith(".len()")) {
     return value.slice(0, -".len()".length) + ".is_empty()";
@@ -2956,6 +3303,13 @@ function renderBoundCheck(value, comparison, bound) {
   return `${value} ${comparison} ${bound}`;
 }
 
+/**
+ * Creates an estimator of Rust type sizes. Its `boxVariants` method boxes the largest fields of
+ * a union with oversized variants, which keeps the output free of Clippy's
+ * `large_enum_variant` warning.
+ *
+ * @returns {object} Recorders for structs, unions, literal enums and aliases, plus `boxVariants`.
+ */
 function createPayloadLayout() {
   // Estimate layout on 64-bit targets, with headroom below Clippy's 200-byte threshold.
   const variantSizeDifference = 192;
@@ -3046,6 +3400,16 @@ function createPayloadLayout() {
   };
 }
 
+/**
+ * Renders every payload model as Rust: structs, enums, `@oneOf` unions, maps, defaults and
+ * the validation helpers.
+ *
+ * @param {object} program The compiled TypeSpec program.
+ * @param {Map} payloadModels Models to render.
+ * @param {boolean} denyUnknownFields Add `#[serde(deny_unknown_fields)]` to structs without an
+ * indexer. A struct with an indexer already accepts additional properties.
+ * @returns {string[]} Lines of Rust.
+ */
 function renderPayloadModels(
   program,
   payloadModels,
@@ -3387,7 +3751,12 @@ function renderPayloadModels(
         } else if (checks.length || patterns.length) {
           const key = JSON.stringify([type, property.optional, checks, patterns]);
           if (!validations.has(key)) {
-            const name = `payload_bounds_${validations.size + 1}`;
+            const taken = new Set([...validations.values()].map(({ name }) => name));
+            const name = uniqueName(
+              payloadBoundsName(scalar, property.optional, nullable, checks, patterns) ??
+                `payload_bounds_${validations.size + 1}`,
+              taken,
+            );
             validations.set(key, {
               name,
               lines: renderPayloadBounds(name, type, scalar, property.optional, nullable, checks, patterns),
@@ -3475,6 +3844,11 @@ function renderPayloadModels(
   ];
 }
 
+/**
+ * Renders an enum of integer literals that is (de)serialized through its integer value.
+ *
+ * @returns {string[]} Lines of Rust.
+ */
 function renderNumericEnum(name, values, type = "i64") {
   const members = values.map((value) => [literalVariant(value), value]);
   return [
@@ -3500,14 +3874,24 @@ function renderNumericEnum(name, values, type = "i64") {
   ];
 }
 
+/**
+ * Chooses the deserializer for an exclusive `@oneOf` union: dispatch on the discriminator tag
+ * when there is one, and otherwise try every variant.
+ *
+ * @returns {string[]} Lines of Rust.
+ */
 function renderExclusiveDeserializer(name, members, discriminator) {
   return discriminator
     ? renderDiscriminatedDeserializer(name, members, discriminator)
     : renderOneOfDeserializer(name, members);
 }
 
-// Dispatches on a string discriminator instead of trying every variant, so errors name the bad tag
-// and the chosen variant reports its own validation failure.
+/**
+ * Renders a deserializer that dispatches on a string discriminator instead of trying every
+ * variant, so errors name the bad tag and the chosen variant reports its own validation failure.
+ *
+ * @returns {string[]} Lines of Rust.
+ */
 function renderDiscriminatedDeserializer(name, members, { property, tags }) {
   return [
     "",
@@ -3528,6 +3912,12 @@ function renderDiscriminatedDeserializer(name, members, { property, tags }) {
   ];
 }
 
+/**
+ * Renders a deserializer that tries every variant and requires exactly one match, rejecting
+ * values that match none or several.
+ *
+ * @returns {string[]} Lines of Rust.
+ */
 function renderOneOfDeserializer(name, members) {
   return [
     "",

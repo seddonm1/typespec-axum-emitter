@@ -72,7 +72,7 @@ impl PetstoreApi for Petstore {
     type AuthContext = Principal;
     type Inventory = HashMap<String, i32>;
 
-    /// Store a new pet, allocating an ID when the caller omits it.
+    /// Add a new pet to the store.
     async fn add_pet(
         State(store): State<Self::State>,
         Extension(principal): Extension<Arc<Principal>>,
@@ -95,7 +95,9 @@ impl PetstoreApi for Petstore {
         Ok(pet)
     }
 
-    /// Replace the stored pet identified by the ID in the request body.
+    /// Update an existing pet.
+    ///
+    /// Update an existing pet by Id.
     async fn update_pet(
         State(store): State<Self::State>,
         _: Extension<Arc<Principal>>,
@@ -115,7 +117,9 @@ impl PetstoreApi for Petstore {
         Ok(pet)
     }
 
-    /// Return pets whose stored status matches the requested status.
+    /// Finds Pets by status.
+    ///
+    /// Defaults to available when status is omitted.
     async fn find_pets_by_status(
         State(store): State<Self::State>,
         _: Extension<Arc<Principal>>,
@@ -137,7 +141,9 @@ impl PetstoreApi for Petstore {
         Ok(pets)
     }
 
-    /// Return pets that match at least one requested tag by name.
+    /// Finds Pets by tags.
+    ///
+    /// Repeat the tags query parameter to search for several tags.
     async fn find_pets_by_tags(
         State(store): State<Self::State>,
         _: Extension<Arc<Principal>>,
@@ -160,7 +166,10 @@ impl PetstoreApi for Petstore {
         Ok(pets)
     }
 
-    /// Remove the pet and its uploaded image together.
+    /// Deletes a pet.
+    ///
+    /// Delete a pet.
+    /// Request header: `api_key` (optional).
     async fn delete_pet(
         State(store): State<Self::State>,
         _: Extension<Arc<Principal>>,
@@ -173,7 +182,9 @@ impl PetstoreApi for Petstore {
         Ok(())
     }
 
-    /// Look up a pet by ID and return 404 if it is absent.
+    /// Find pet by ID.
+    ///
+    /// Returns a single pet.
     async fn get_pet_by_id(
         State(store): State<Self::State>,
         _: Extension<Arc<Principal>>,
@@ -188,7 +199,7 @@ impl PetstoreApi for Petstore {
             .ok_or(StatusCode::NOT_FOUND)
     }
 
-    /// Apply the name and status provided in the query, leaving omitted fields alone.
+    /// Updates a pet using query parameters.
     async fn update_pet_with_form(
         State(store): State<Self::State>,
         _: Extension<Arc<Principal>>,
@@ -215,7 +226,9 @@ impl PetstoreApi for Petstore {
         Ok(pet.clone())
     }
 
-    /// Store the latest image for an existing pet and report who uploaded it.
+    /// Uploads an image.
+    ///
+    /// Upload image of the pet.
     async fn upload_file(
         State(store): State<Self::State>,
         Extension(principal): Extension<Arc<Principal>>,
@@ -238,7 +251,9 @@ impl PetstoreApi for Petstore {
         })
     }
 
-    /// Count pets by status using the application's chosen inventory map.
+    /// Returns pet inventories by status.
+    ///
+    /// Returns a map of status codes to quantities.
     async fn get_inventory(
         State(store): State<Self::State>,
         _: Extension<Arc<Principal>>,
@@ -261,7 +276,9 @@ impl PetstoreApi for Petstore {
         Ok(inventory)
     }
 
-    /// Require an order body in this app and allocate an ID when it is omitted.
+    /// Place an order for a pet.
+    ///
+    /// Place a new order in the store.
     async fn place_order(
         State(store): State<Self::State>,
         body: Option<PlaceOrder>,
@@ -284,7 +301,7 @@ impl PetstoreApi for Petstore {
         Ok(order)
     }
 
-    /// Remove the order by ID and return 404 if the ID is absent.
+    /// Delete purchase order by identifier.
     async fn delete_order(
         State(store): State<Self::State>,
         Path(order_id): Path<i64>,
@@ -296,7 +313,7 @@ impl PetstoreApi for Petstore {
         }
     }
 
-    /// Look up an order by ID and return 404 if it is absent.
+    /// Find purchase order by ID.
     async fn get_order_by_id(
         State(store): State<Self::State>,
         Path(order_id): Path<i64>,
@@ -307,7 +324,7 @@ impl PetstoreApi for Petstore {
         Ok(order)
     }
 
-    /// Save the public profile under its username, replacing any existing profile.
+    /// Create user.
     async fn create_user(
         State(store): State<Self::State>,
         body: Option<CreateUser>,
@@ -326,7 +343,7 @@ impl PetstoreApi for Petstore {
         Ok(user)
     }
 
-    /// Require a username on every profile before saving the batch and return the first profile.
+    /// Creates list of users with given input array.
     async fn create_users_with_list_input(
         State(store): State<Self::State>,
         body: Option<CreateUsersWithListInput>,
@@ -346,7 +363,9 @@ impl PetstoreApi for Petstore {
         Ok(first)
     }
 
-    /// Exchange the fixed demo login credentials for the shared bearer token.
+    /// Logs user into the system.
+    ///
+    /// Log into the system.
     async fn login_user(_: State<Self::State>, query: LoginUserQuery) -> LoginUserResponse {
         if query.username.as_deref() != Some("demo") || query.password.as_deref() != Some("demo") {
             return LoginUserResponse::Status400;
@@ -361,12 +380,14 @@ impl PetstoreApi for Petstore {
         }
     }
 
-    /// Acknowledge logout in the demo, which uses a fixed bearer token.
+    /// Logs out current logged in user session.
+    ///
+    /// Log user out of the system.
     async fn logout_user(_: State<Self::State>) -> Result<(), StatusCode> {
         Ok(())
     }
 
-    /// Remove the profile keyed by the username in the URL.
+    /// Delete user resource.
     async fn delete_user(
         State(store): State<Self::State>,
         Path(username): Path<String>,
@@ -378,7 +399,9 @@ impl PetstoreApi for Petstore {
         }
     }
 
-    /// Return the stored public profile for the requested username.
+    /// Get user by user name.
+    ///
+    /// Get user detail based on username.
     async fn get_user_by_name(
         State(store): State<Self::State>,
         Path(username): Path<String>,
@@ -389,7 +412,7 @@ impl PetstoreApi for Petstore {
         Ok(user)
     }
 
-    /// Replace the profile using the username from the URL as its identity.
+    /// Update user resource.
     async fn update_user(
         State(store): State<Self::State>,
         Path(username): Path<String>,

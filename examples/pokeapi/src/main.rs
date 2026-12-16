@@ -11,12 +11,18 @@ struct Stub;
 impl PokeApiApi for Stub {
     type State = ();
 
+    /// Get API metadata
+    ///
+    /// Returns metadata about the current deployed version of the API, including the git commit hash, deploy date, and tag (if any).
     async fn meta_retrieve(
         _state: State<Self::State>,
     ) -> Result<types::PokeapiMetaResponse, StatusCode> {
         unimplemented!()
     }
 
+    /// List abilities
+    ///
+    /// Abilities provide passive effects for Pokémon in battle or in the overworld. Pokémon have multiple possible abilities but can have only one ability at a time. Check out [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Ability) for greater detail.
     async fn ability_list(
         _state: State<Self::State>,
         _query: types::AbilityListQuery,
@@ -24,6 +30,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get ability
+    ///
+    /// Abilities provide passive effects for Pokémon in battle or in the overworld. Pokémon have multiple possible abilities but can have only one ability at a time. Check out [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Ability) for greater detail.
     async fn ability_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -31,6 +40,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List berries
+    ///
+    /// Berries are small fruits that can provide HP and status condition restoration, stat enhancement, and even damage negation when eaten by Pokémon. Check out [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Berry) for greater detail.
     async fn berry_list(
         _state: State<Self::State>,
         _query: types::BerryListQuery,
@@ -38,6 +50,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get a berry
+    ///
+    /// Berries are small fruits that can provide HP and status condition restoration, stat enhancement, and even damage negation when eaten by Pokémon. Check out [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Berry) for greater detail.
     async fn berry_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -45,6 +60,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List berry firmness
+    ///
+    /// Berries can be soft or hard. Check out [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Category:Berries_by_firmness) for greater detail.
     async fn berry_firmness_list(
         _state: State<Self::State>,
         _query: types::BerryFirmnessListQuery,
@@ -52,6 +70,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get berry by firmness
+    ///
+    /// Berries can be soft or hard. Check out [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Category:Berries_by_firmness) for greater detail.
     async fn berry_firmness_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -59,6 +80,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List berry flavors
+    ///
+    /// Flavors determine whether a Pokémon will benefit or suffer from eating a berry based on their **nature**. Check out [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Flavor) for greater detail.
     async fn berry_flavor_list(
         _state: State<Self::State>,
         _query: types::BerryFlavorListQuery,
@@ -66,6 +90,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get berries by flavor
+    ///
+    /// Flavors determine whether a Pokémon will benefit or suffer from eating a berry based on their **nature**. Check out [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Flavor) for greater detail.
     async fn berry_flavor_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -73,6 +100,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List characteristics
+    ///
+    /// Characteristics indicate which stat contains a Pokémon's highest IV. A Pokémon's Characteristic is determined by the remainder of its highest IV divided by 5 (gene_modulo). Check out [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Characteristic) for greater detail.
     async fn characteristic_list(
         _state: State<Self::State>,
         _query: types::CharacteristicListQuery,
@@ -80,6 +110,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get characteristic
+    ///
+    /// Characteristics indicate which stat contains a Pokémon's highest IV. A Pokémon's Characteristic is determined by the remainder of its highest IV divided by 5 (gene_modulo). Check out [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Characteristic) for greater detail.
     async fn characteristic_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -87,6 +120,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List contest types
+    ///
+    /// Contest types are categories judges used to weigh a Pokémon's condition in Pokémon contests. Check out [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Contest_condition) for greater detail.
     async fn contest_type_list(
         _state: State<Self::State>,
         _query: types::ContestTypeListQuery,
@@ -94,6 +130,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get contest type
+    ///
+    /// Contest types are categories judges used to weigh a Pokémon's condition in Pokémon contests. Check out [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Contest_condition) for greater detail.
     async fn contest_type_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -101,6 +140,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List contest effects
+    ///
+    /// Contest effects refer to the effects of moves when used in contests.
     async fn contest_effect_list(
         _state: State<Self::State>,
         _query: types::ContestEffectListQuery,
@@ -108,6 +150,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get contest effect
+    ///
+    /// Contest effects refer to the effects of moves when used in contests.
     async fn contest_effect_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -115,6 +160,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List egg groups
+    ///
+    /// Egg Groups are categories which determine which Pokémon are able to interbreed. Pokémon may belong to either one or two Egg Groups. Check out [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Egg_Group) for greater detail.
     async fn egg_group_list(
         _state: State<Self::State>,
         _query: types::EggGroupListQuery,
@@ -122,6 +170,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get egg group
+    ///
+    /// Egg Groups are categories which determine which Pokémon are able to interbreed. Pokémon may belong to either one or two Egg Groups. Check out [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Egg_Group) for greater detail.
     async fn egg_group_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -129,6 +180,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List encounter methods
+    ///
+    /// Methods by which the player might can encounter Pokémon in the wild, e.g., walking in tall grass. Check out Bulbapedia for greater detail.
     async fn encounter_method_list(
         _state: State<Self::State>,
         _query: types::EncounterMethodListQuery,
@@ -136,6 +190,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get encounter method
+    ///
+    /// Methods by which the player might can encounter Pokémon in the wild, e.g., walking in tall grass. Check out Bulbapedia for greater detail.
     async fn encounter_method_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -143,6 +200,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List encounter conditions
+    ///
+    /// Conditions which affect what pokemon might appear in the wild, e.g., day or night.
     async fn encounter_condition_list(
         _state: State<Self::State>,
         _query: types::EncounterConditionListQuery,
@@ -150,6 +210,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get encounter condition
+    ///
+    /// Conditions which affect what pokemon might appear in the wild, e.g., day or night.
     async fn encounter_condition_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -157,6 +220,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List encounter condition values
+    ///
+    /// Encounter condition values are the various states that an encounter condition can have, i.e., time of day can be either day or night.
     async fn encounter_condition_value_list(
         _state: State<Self::State>,
         _query: types::EncounterConditionValueListQuery,
@@ -164,6 +230,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get encounter condition value
+    ///
+    /// Encounter condition values are the various states that an encounter condition can have, i.e., time of day can be either day or night.
     async fn encounter_condition_value_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -171,6 +240,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List evolution chains
+    ///
+    /// Evolution chains are essentially family trees. They start with the lowest stage within a family and detail evolution conditions for each as well as Pokémon they can evolve into up through the hierarchy.
     async fn evolution_chain_list(
         _state: State<Self::State>,
         _query: types::EvolutionChainListQuery,
@@ -178,6 +250,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get evolution chain
+    ///
+    /// Evolution chains are essentially family trees. They start with the lowest stage within a family and detail evolution conditions for each as well as Pokémon they can evolve into up through the hierarchy.
     async fn evolution_chain_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -185,6 +260,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List evolution triggers
+    ///
+    /// Evolution triggers are the events and conditions that cause a Pokémon to evolve. Check out [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Methods_of_evolution) for greater detail.
     async fn evolution_trigger_list(
         _state: State<Self::State>,
         _query: types::EvolutionTriggerListQuery,
@@ -192,6 +270,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get evolution trigger
+    ///
+    /// Evolution triggers are the events and conditions that cause a Pokémon to evolve. Check out [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Methods_of_evolution) for greater detail.
     async fn evolution_trigger_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -199,6 +280,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List evolution variables
+    ///
+    /// Evolution variables represent parameters (such as Encryption Constant and Personality Value) used in boolean expressions for form-branching evolutions. Check out [Bulbapedia](https://bulbapedia.bulbagarden.net/wiki/Personality_value) for greater detail.
     async fn evolution_variable_list(
         _state: State<Self::State>,
         _query: types::EvolutionVariableListQuery,
@@ -206,6 +290,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get evolution variable
+    ///
+    /// Evolution variables represent parameters (such as Encryption Constant and Personality Value) used in boolean expressions for form-branching evolutions. Check out [Bulbapedia](https://bulbapedia.bulbagarden.net/wiki/Personality_value) for greater detail.
     async fn evolution_variable_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -213,6 +300,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List genrations
+    ///
+    /// A generation is a grouping of the Pokémon games that separates them based on the Pokémon they include. In each generation, a new set of Pokémon, Moves, Abilities and Types that did not exist in the previous generation are released.
     async fn generation_list(
         _state: State<Self::State>,
         _query: types::GenerationListQuery,
@@ -220,6 +310,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get genration
+    ///
+    /// A generation is a grouping of the Pokémon games that separates them based on the Pokémon they include. In each generation, a new set of Pokémon, Moves, Abilities and Types that did not exist in the previous generation are released.
     async fn generation_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -227,6 +320,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List genders
+    ///
+    /// Genders were introduced in Generation II for the purposes of breeding Pokémon but can also result in visual differences or even different evolutionary lines. Check out [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Gender) for greater detail.
     async fn gender_list(
         _state: State<Self::State>,
         _query: types::GenderListQuery,
@@ -234,6 +330,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get gender
+    ///
+    /// Genders were introduced in Generation II for the purposes of breeding Pokémon but can also result in visual differences or even different evolutionary lines. Check out [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Gender) for greater detail.
     async fn gender_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -241,6 +340,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List growth rates
+    ///
+    /// Growth rates are the speed with which Pokémon gain levels through experience. Check out [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Experience) for greater detail.
     async fn growth_rate_list(
         _state: State<Self::State>,
         _query: types::GrowthRateListQuery,
@@ -248,6 +350,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get growth rate
+    ///
+    /// Growth rates are the speed with which Pokémon gain levels through experience. Check out [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Experience) for greater detail.
     async fn growth_rate_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -255,6 +360,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List items
+    ///
+    /// An item is an object in the games which the player can pick up, keep in their bag, and use in some manner. They have various uses, including healing, powering up, helping catch Pokémon, or to access a new area.
     async fn item_list(
         _state: State<Self::State>,
         _query: types::ItemListQuery,
@@ -262,6 +370,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get item
+    ///
+    /// An item is an object in the games which the player can pick up, keep in their bag, and use in some manner. They have various uses, including healing, powering up, helping catch Pokémon, or to access a new area.
     async fn item_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -269,6 +380,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List item categories
+    ///
+    /// Item categories determine where items will be placed in the players bag.
     async fn item_category_list(
         _state: State<Self::State>,
         _query: types::ItemCategoryListQuery,
@@ -276,6 +390,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get item category
+    ///
+    /// Item categories determine where items will be placed in the players bag.
     async fn item_category_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -283,6 +400,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List item attributes
+    ///
+    /// Item attributes define particular aspects of items, e.g."usable in battle" or "consumable".
     async fn item_attribute_list(
         _state: State<Self::State>,
         _query: types::ItemAttributeListQuery,
@@ -290,6 +410,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get item attribute
+    ///
+    /// Item attributes define particular aspects of items, e.g."usable in battle" or "consumable".
     async fn item_attribute_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -297,6 +420,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List item fling effects
+    ///
+    /// The various effects of the move"Fling" when used with different items.
     async fn item_fling_effect_list(
         _state: State<Self::State>,
         _query: types::ItemFlingEffectListQuery,
@@ -304,6 +430,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get item fling effect
+    ///
+    /// The various effects of the move"Fling" when used with different items.
     async fn item_fling_effect_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -311,6 +440,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List item pockets
+    ///
+    /// Pockets within the players bag used for storing items by category.
     async fn item_pocket_list(
         _state: State<Self::State>,
         _query: types::ItemPocketListQuery,
@@ -318,6 +450,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get item pocket
+    ///
+    /// Pockets within the players bag used for storing items by category.
     async fn item_pocket_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -325,6 +460,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List currencies
+    ///
+    /// Currencies used to buy items.
     async fn currency_list(
         _state: State<Self::State>,
         _query: types::CurrencyListQuery,
@@ -332,6 +470,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get currency
+    ///
+    /// Currencies used to buy items.
     async fn currency_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -339,6 +480,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List languages
+    ///
+    /// Languages for translations of API resource information.
     async fn language_list(
         _state: State<Self::State>,
         _query: types::LanguageListQuery,
@@ -346,6 +490,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get language
+    ///
+    /// Languages for translations of API resource information.
     async fn language_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -353,6 +500,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List locations
+    ///
+    /// Locations that can be visited within the games. Locations make up sizable portions of regions, like cities or routes.
     async fn location_list(
         _state: State<Self::State>,
         _query: types::LocationListQuery,
@@ -360,6 +510,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get location
+    ///
+    /// Locations that can be visited within the games. Locations make up sizable portions of regions, like cities or routes.
     async fn location_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -367,6 +520,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List location areas
+    ///
+    /// Location areas are sections of areas, such as floors in a building or cave. Each area has its own set of possible Pokémon encounters.
     async fn location_area_list(
         _state: State<Self::State>,
         _query: types::LocationAreaListQuery,
@@ -374,6 +530,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get location area
+    ///
+    /// Location areas are sections of areas, such as floors in a building or cave. Each area has its own set of possible Pokémon encounters.
     async fn location_area_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<i64>,
@@ -381,6 +540,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List machines
+    ///
+    /// Machines are the representation of items that teach moves to Pokémon. They vary from version to version, so it is not certain that one specific TM or HM corresponds to a single Machine.
     async fn machine_list(
         _state: State<Self::State>,
         _query: types::MachineListQuery,
@@ -388,6 +550,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get machine
+    ///
+    /// Machines are the representation of items that teach moves to Pokémon. They vary from version to version, so it is not certain that one specific TM or HM corresponds to a single Machine.
     async fn machine_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -395,6 +560,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List moves
+    ///
+    /// Moves are the skills of Pokémon in battle. In battle, a Pokémon uses one move each turn. Some moves (including those learned by Hidden Machine) can be used outside of battle as well, usually for the purpose of removing obstacles or exploring new areas.
     async fn move_list(
         _state: State<Self::State>,
         _query: types::MoveListQuery,
@@ -402,6 +570,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get move
+    ///
+    /// Moves are the skills of Pokémon in battle. In battle, a Pokémon uses one move each turn. Some moves (including those learned by Hidden Machine) can be used outside of battle as well, usually for the purpose of removing obstacles or exploring new areas.
     async fn move_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -409,6 +580,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List move meta ailments
+    ///
+    /// Move Ailments are status conditions caused by moves used during battle. See [Bulbapedia](https://bulbapedia.bulbagarden.net/wiki/Status_condition) for greater detail.
     async fn move_ailment_list(
         _state: State<Self::State>,
         _query: types::MoveAilmentListQuery,
@@ -416,6 +590,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get move meta ailment
+    ///
+    /// Move Ailments are status conditions caused by moves used during battle. See [Bulbapedia](https://bulbapedia.bulbagarden.net/wiki/Status_condition) for greater detail.
     async fn move_ailment_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -423,6 +600,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List move battle styles
+    ///
+    /// Styles of moves when used in the Battle Palace. See [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Battle_Frontier_(Generation_III)) for greater detail.
     async fn move_battle_style_list(
         _state: State<Self::State>,
         _query: types::MoveBattleStyleListQuery,
@@ -430,6 +610,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get move battle style
+    ///
+    /// Styles of moves when used in the Battle Palace. See [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Battle_Frontier_(Generation_III)) for greater detail.
     async fn move_battle_style_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -437,6 +620,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List move meta categories
+    ///
+    /// Very general categories that loosely group move effects.
     async fn move_category_list(
         _state: State<Self::State>,
         _query: types::MoveCategoryListQuery,
@@ -444,6 +630,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get move meta category
+    ///
+    /// Very general categories that loosely group move effects.
     async fn move_category_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -451,6 +640,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List move damage classes
+    ///
+    /// Damage classes moves can have, e.g. physical, special, or non-damaging.
     async fn move_damage_class_list(
         _state: State<Self::State>,
         _query: types::MoveDamageClassListQuery,
@@ -458,6 +650,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get move damage class
+    ///
+    /// Damage classes moves can have, e.g. physical, special, or non-damaging.
     async fn move_damage_class_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -465,6 +660,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List move learn methods
+    ///
+    /// Methods by which Pokémon can learn moves.
     async fn move_learn_method_list(
         _state: State<Self::State>,
         _query: types::MoveLearnMethodListQuery,
@@ -472,6 +670,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get move learn method
+    ///
+    /// Methods by which Pokémon can learn moves.
     async fn move_learn_method_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -479,6 +680,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List move targets
+    ///
+    /// Targets moves can be directed at during battle. Targets can be Pokémon, environments or even other moves.
     async fn move_target_list(
         _state: State<Self::State>,
         _query: types::MoveTargetListQuery,
@@ -486,6 +690,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get move target
+    ///
+    /// Targets moves can be directed at during battle. Targets can be Pokémon, environments or even other moves.
     async fn move_target_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -493,6 +700,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List natures
+    ///
+    /// Natures influence how a Pokémon's stats grow. See [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Nature) for greater detail.
     async fn nature_list(
         _state: State<Self::State>,
         _query: types::NatureListQuery,
@@ -500,6 +710,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get nature
+    ///
+    /// Natures influence how a Pokémon's stats grow. See [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Nature) for greater detail.
     async fn nature_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -507,6 +720,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List pal park areas
+    ///
+    /// Areas used for grouping Pokémon encounters in Pal Park. They're like habitats that are specific to Pal Park.
     async fn pal_park_area_list(
         _state: State<Self::State>,
         _query: types::PalParkAreaListQuery,
@@ -514,6 +730,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get pal park area
+    ///
+    /// Areas used for grouping Pokémon encounters in Pal Park. They're like habitats that are specific to Pal Park.
     async fn pal_park_area_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -521,6 +740,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List pokedex
+    ///
+    /// A Pokédex is a handheld electronic encyclopedia device; one which is capable of recording and retaining information of the various Pokémon in a given region with the exception of the national dex and some smaller dexes related to portions of a region. See [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Pokedex) for greater detail.
     async fn pokedex_list(
         _state: State<Self::State>,
         _query: types::PokedexListQuery,
@@ -528,6 +750,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get pokedex
+    ///
+    /// A Pokédex is a handheld electronic encyclopedia device; one which is capable of recording and retaining information of the various Pokémon in a given region with the exception of the national dex and some smaller dexes related to portions of a region. See [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Pokedex) for greater detail.
     async fn pokedex_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -535,6 +760,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List pokemon
+    ///
+    /// Pokémon are the creatures that inhabit the world of the Pokémon games. They can be caught using Pokéballs and trained by battling with other Pokémon. Each Pokémon belongs to a specific species but may take on a variant which makes it differ from other Pokémon of the same species, such as base stats, available abilities and typings. See [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Pok%C3%A9mon_(species)) for greater detail.
     async fn pokemon_list(
         _state: State<Self::State>,
         _query: types::PokemonListQuery,
@@ -542,6 +770,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get pokemon
+    ///
+    /// Pokémon are the creatures that inhabit the world of the Pokémon games. They can be caught using Pokéballs and trained by battling with other Pokémon. Each Pokémon belongs to a specific species but may take on a variant which makes it differ from other Pokémon of the same species, such as base stats, available abilities and typings. See [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Pok%C3%A9mon_(species)) for greater detail.
     async fn pokemon_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -549,6 +780,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List pokemon colors
+    ///
+    /// Colors used for sorting Pokémon in a Pokédex. The color listed in the Pokédex is usually the color most apparent or covering each Pokémon's body. No orange category exists; Pokémon that are primarily orange are listed as red or brown.
     async fn pokemon_color_list(
         _state: State<Self::State>,
         _query: types::PokemonColorListQuery,
@@ -556,6 +790,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get pokemon color
+    ///
+    /// Colors used for sorting Pokémon in a Pokédex. The color listed in the Pokédex is usually the color most apparent or covering each Pokémon's body. No orange category exists; Pokémon that are primarily orange are listed as red or brown.
     async fn pokemon_color_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -563,6 +800,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List pokemon forms
+    ///
+    /// Some Pokémon may appear in one of multiple, visually different forms. These differences are purely cosmetic. For variations within a Pokémon species, which do differ in more than just visuals, the 'Pokémon' entity is used to represent such a variety.
     async fn pokemon_form_list(
         _state: State<Self::State>,
         _query: types::PokemonFormListQuery,
@@ -570,6 +810,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get pokemon form
+    ///
+    /// Some Pokémon may appear in one of multiple, visually different forms. These differences are purely cosmetic. For variations within a Pokémon species, which do differ in more than just visuals, the 'Pokémon' entity is used to represent such a variety.
     async fn pokemon_form_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -577,6 +820,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List pokemom habitas
+    ///
+    /// Habitats are generally different terrain Pokémon can be found in but can also be areas designated for rare or legendary Pokémon.
     async fn pokemon_habitat_list(
         _state: State<Self::State>,
         _query: types::PokemonHabitatListQuery,
@@ -584,6 +830,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get pokemom habita
+    ///
+    /// Habitats are generally different terrain Pokémon can be found in but can also be areas designated for rare or legendary Pokémon.
     async fn pokemon_habitat_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -591,6 +840,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List pokemon shapes
+    ///
+    /// Shapes used for sorting Pokémon in a Pokédex.
     async fn pokemon_shape_list(
         _state: State<Self::State>,
         _query: types::PokemonShapeListQuery,
@@ -598,6 +850,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get pokemon shape
+    ///
+    /// Shapes used for sorting Pokémon in a Pokédex.
     async fn pokemon_shape_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -605,6 +860,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List pokemon species
+    ///
+    /// A Pokémon Species forms the basis for at least one Pokémon. Attributes of a Pokémon species are shared across all varieties of Pokémon within the species. A good example is Wormadam; Wormadam is the species which can be found in three different varieties, Wormadam-Trash, Wormadam-Sandy and Wormadam-Plant.
     async fn pokemon_species_list(
         _state: State<Self::State>,
         _query: types::PokemonSpeciesListQuery,
@@ -612,6 +870,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get pokemon species
+    ///
+    /// A Pokémon Species forms the basis for at least one Pokémon. Attributes of a Pokémon species are shared across all varieties of Pokémon within the species. A good example is Wormadam; Wormadam is the species which can be found in three different varieties, Wormadam-Trash, Wormadam-Sandy and Wormadam-Plant.
     async fn pokemon_species_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -619,6 +880,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List pokeathlon stats
+    ///
+    /// Pokeathlon Stats are different attributes of a Pokémon's performance in Pokéathlons. In Pokéathlons, competitions happen on different courses; one for each of the different Pokéathlon stats. See [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Pok%C3%A9athlon) for greater detail.
     async fn pokeathlon_stat_list(
         _state: State<Self::State>,
         _query: types::PokeathlonStatListQuery,
@@ -626,6 +890,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get pokeathlon stat
+    ///
+    /// Pokeathlon Stats are different attributes of a Pokémon's performance in Pokéathlons. In Pokéathlons, competitions happen on different courses; one for each of the different Pokéathlon stats. See [Bulbapedia](http://bulbapedia.bulbagarden.net/wiki/Pok%C3%A9athlon) for greater detail.
     async fn pokeathlon_stat_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -633,6 +900,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List regions
+    ///
+    /// A region is an organized area of the Pokémon world. Most often, the main difference between regions is the species of Pokémon that can be encountered within them.
     async fn region_list(
         _state: State<Self::State>,
         _query: types::RegionListQuery,
@@ -640,6 +910,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get region
+    ///
+    /// A region is an organized area of the Pokémon world. Most often, the main difference between regions is the species of Pokémon that can be encountered within them.
     async fn region_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -647,6 +920,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List stats
+    ///
+    /// Stats determine certain aspects of battles. Each Pokémon has a value for each stat which grows as they gain levels and can be altered momentarily by effects in battles.
     async fn stat_list(
         _state: State<Self::State>,
         _query: types::StatListQuery,
@@ -654,6 +930,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get stat
+    ///
+    /// Stats determine certain aspects of battles. Each Pokémon has a value for each stat which grows as they gain levels and can be altered momentarily by effects in battles.
     async fn stat_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -661,6 +940,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List super contest effects
+    ///
+    /// Super contest effects refer to the effects of moves when used in super contests.
     async fn super_contest_effect_list(
         _state: State<Self::State>,
         _query: types::SuperContestEffectListQuery,
@@ -668,6 +950,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get super contest effect
+    ///
+    /// Super contest effects refer to the effects of moves when used in super contests.
     async fn super_contest_effect_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -675,6 +960,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List types
+    ///
+    /// Types are properties for Pokémon and their moves. Each type has three properties: which types of Pokémon it is super effective against, which types of Pokémon it is not very effective against, and which types of Pokémon it is completely ineffective against.
     async fn type_list(
         _state: State<Self::State>,
         _query: types::TypeListQuery,
@@ -682,6 +970,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get types
+    ///
+    /// Types are properties for Pokémon and their moves. Each type has three properties: which types of Pokémon it is super effective against, which types of Pokémon it is not very effective against, and which types of Pokémon it is completely ineffective against.
     async fn type_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -689,6 +980,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List versions
+    ///
+    /// Versions of the games, e.g., Red, Blue or Yellow.
     async fn version_list(
         _state: State<Self::State>,
         _query: types::VersionListQuery,
@@ -696,6 +990,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get version
+    ///
+    /// Versions of the games, e.g., Red, Blue or Yellow.
     async fn version_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -703,6 +1000,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// List version groups
+    ///
+    /// Version groups categorize highly similar versions of the games.
     async fn version_group_list(
         _state: State<Self::State>,
         _query: types::VersionGroupListQuery,
@@ -710,6 +1010,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get version group
+    ///
+    /// Version groups categorize highly similar versions of the games.
     async fn version_group_retrieve(
         _state: State<Self::State>,
         _id: axum::extract::Path<String>,
@@ -717,6 +1020,9 @@ impl PokeApiApi for Stub {
         unimplemented!()
     }
 
+    /// Get pokemon encounter
+    ///
+    /// Handles Pokemon Encounters as a sub-resource.
     async fn pokemon_encounters_list(
         _state: State<Self::State>,
         _pokemon_id: axum::extract::Path<i64>,

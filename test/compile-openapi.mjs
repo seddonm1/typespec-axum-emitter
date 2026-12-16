@@ -13,17 +13,17 @@ const emitter = join(root, "axum-emitter.mjs");
 const verbs = new Set(["get", "put", "post", "delete", "options", "head", "patch", "trace"]);
 const dependencies = {
   axum: '"0.8.9"',
-  base64: '"0.22"',
+  base64: '"0.23"',
   bigdecimal: '"0.4"',
   form_urlencoded: '"1.2.3"',
   "futures-util": '"0.3"',
-  jiff: '{ version = "1.0.3", default-features = false, features = ["serde", "std"] }',
+  jiff: '{ version = "1.1.1", default-features = false, features = ["serde", "std"] }',
   mime: '"0.3.18"',
   "quick-xml": '{ version = "0.39", features = ["serialize"] }',
   regex: '"1"',
-  serde: '{ version = "1.0.229", features = ["derive"] }',
+  serde: '{ version = "1.0.230", features = ["derive"] }',
   serde_html_form: '"0.4.2"',
-  serde_json: '{ version = "1.0.154", features = ["arbitrary_precision"] }',
+  serde_json: '{ version = "1.0.157", features = ["arbitrary_precision"] }',
   url: '{ version = "2.5.9", features = ["serde"] }',
 };
 
