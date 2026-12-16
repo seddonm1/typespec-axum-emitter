@@ -1163,14 +1163,18 @@ function parameterUnion(program, union, kind, explode, stem) {
 function pathFieldValidation(program, property, type, name) {
   const targets = [property];
   for (let scalar = property.type; scalar?.kind === "Scalar"; scalar = scalar.baseScalar) targets.push(scalar);
-  const checks = new Set();
+  const checks = new Map();
   const patterns = new Set();
   for (const target of targets) {
     expect(
       ![getFormat, getMinItems, getMaxItems].some((read) => read(program, target) !== undefined),
       `Unsupported value constraint for path parameter "${property.name}".`,
     );
-    for (const bound of payloadFieldBounds(program, target, type)) checks.add(renderBoundCheck(...bound));
+    for (const bound of payloadFieldBounds(program, target, type)) {
+      // The message names the parameter and the limit, which the caller sees in the 400 response.
+      const message = boundMessage(...bound, type).replace(/^value (must )?(have|be)/, "must $2");
+      checks.set(renderBoundCheck(...bound), `path parameter ${quote(property.name)} ${message}`);
+    }
     const pattern = getPattern(program, target);
     if (pattern !== undefined) {
       expect(type === "String", `Pattern constraints require a string path parameter "${property.name}".`);
@@ -1187,13 +1191,13 @@ function pathFieldValidation(program, property, type, name) {
       `fn ${name}<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<${type}, D::Error> {`,
       `    let value = <${type} as serde::Deserialize>::deserialize(deserializer)?;`,
       ...[...checks].map(
-        (condition) =>
-          `    if ${condition.replace("*value", "value")} { return Err(serde::de::Error::custom("path parameter out of range")); }`,
+        ([condition, message]) =>
+          `    if ${condition.replace("*value", "value")} { return Err(serde::de::Error::custom(${quote(message)})); }`,
       ),
       ...[...patterns].flatMap((pattern, index) => [
         `    static PATTERN_${index}: std::sync::OnceLock<Result<regex::Regex, regex::Error>> = std::sync::OnceLock::new();`,
         `    let pattern = PATTERN_${index}.get_or_init(|| regex::Regex::new(${quote(pattern)})).as_ref().map_err(serde::de::Error::custom)?;`,
-        '    if !pattern.is_match(&value) { return Err(serde::de::Error::custom("path parameter does not match its pattern")); }',
+        `    if !pattern.is_match(&value) { return Err(serde::de::Error::custom(${quote(`path parameter ${quote(property.name)} does not match the pattern ${pattern}`)})); }`,
       ]),
       "    Ok(value)",
       "}",
@@ -1779,12 +1783,22 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
   const support = new Set();
   const mimeImports = new Set();
 
+  /**
+   * Claims a generated Rust type name, failing if it is already in use.
+   * @returns {string} The reserved name.
+   */
   function reserve(name) {
     expect(!names.has(name), `Generated type "${name}" is already in use.`);
     names.add(name);
     return name;
   }
 
+  /**
+   * Registers a model as a payload type and returns its Rust name. Fails when two different
+   * models resolve to the same name.
+   * @param {object} model The TypeSpec model.
+   * @param {string} [nameHint] The name to use when the model is anonymous.
+   */
   function namedModel(model, nameHint) {
     if (payloadNames.has(model)) return payloadNames.get(model);
     const name = model.name ? rustModelName(model.name) : nameHint;
@@ -1798,6 +1812,12 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
     return name;
   }
 
+  /**
+   * Maps a TypeSpec type to its Rust payload type, registering any model it refers to. Handles
+   * dates, scalars, literal enums, unions, arrays and maps. Fails with an unsupported binding for
+   * anything else.
+   * @returns {string} The Rust type.
+   */
   function payloadType(type, nameHint) {
     const part = getHttpPart(program, type);
     if (part) return payloadType(part.type, nameHint);
@@ -1835,6 +1855,14 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
     return namedModel(type, nameHint);
   }
 
+  /**
+   * Chooses the Rust type that carries a body for a codec: raw bytes, text, a server-sent event
+   * stream, or a JSON, XML or form payload type.
+   * @param {object} body The HTTP body.
+   * @param {string} contentType The codec key from `bodyMediaType`.
+   * @param {string} nameHint Name for any anonymous model in the body.
+   * @returns {string} The Rust type.
+   */
   function bodyCodec(body, contentType, nameHint) {
     expect(body.bodyKind === "single", "Expected a single payload.");
     if (contentType === bytes) {
@@ -1856,6 +1884,11 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
     return payloadType(body.type, nameHint);
   }
 
+  /**
+   * Classifies a body's media type for a direction, failing when it is unsupported.
+   * @param {"request"|"response"} direction
+   * @returns {object} The variant name and codec from `bodyMediaType`.
+   */
   function mediaFor(body, contentType, direction) {
     const kind = program.checker.isStdType(body.type, "string")
       ? "text"
@@ -1867,6 +1900,13 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
     return selected;
   }
 
+  /**
+   * Builds the handler arguments for one operation: path, query, headers, `Accept` and body.
+   * Declares the types each argument needs and reserves their names.
+   * @param {string} stem PascalCase prefix for generated type names.
+   * @param {object} bindings Translated parameters from `rustParameters`.
+   * @returns {string[]} Rust argument declarations.
+   */
   function request(stem, bindings, body, accept, { path: requested, route }) {
     const args = [];
     declarations.push(...bindings.pathTypes);
@@ -1933,6 +1973,10 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
     return args;
   }
 
+  /**
+   * Declares the request headers struct and its extractor, including list and enumerated headers.
+   * @returns {string} The generated struct name.
+   */
   function renderHeaders(stem, headers) {
     support.add("header");
     const name = reserve(stem + "Headers");
@@ -1981,6 +2025,11 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
     return name;
   }
 
+  /**
+   * Builds the argument for a request body. Declares an extractor that selects the codec from
+   * `Content-Type` when an operation accepts several, and delegates multipart bodies.
+   * @returns {string} A Rust argument declaration.
+   */
   function requestBody(stem, body) {
     if (body.bodyKind === "multipart") return multipartRequest(stem, body);
     support.add("body");
@@ -2088,6 +2137,11 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
     return `${parameter}: ${optional ? `Option<types::${name}>` : `types::${name}`}`;
   }
 
+  /**
+   * Declares a multipart request model and its extractor. Parts are read by name, required parts
+   * are checked, and unknown parts are rejected with 400.
+   * @returns {string} A Rust argument declaration.
+   */
   function multipartRequest(stem, body) {
     expect(body.multipartKind === "model" && !body.property.optional, "Expected a required named multipart body.");
     const name = reserve(modelNames.has(stem) ? stem + "RequestBody" : stem);
@@ -2227,6 +2281,15 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
     return `${argument}: types::${name}`;
   }
 
+  /**
+   * Declares the response type for an operation, with a variant for each status code and media
+   * type, and its `IntoResponse` implementation.
+   * @param {string} stem PascalCase prefix for generated type names.
+   * @param {Array} responses The operation's HTTP responses.
+   * @param {string} verb The HTTP method.
+   * @param {boolean} hasRequestBody Whether the operation has a request body.
+   * @returns {object} The Rust return type and whether it needs the `Accept` header.
+   */
   function response(stem, responses, verb, hasRequestBody) {
     const variants = new Map();
     const mediaTypes = new Set();
@@ -2445,6 +2508,11 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
     return { type: `types::${name}${mapType ? `<Self::${mapType}>` : ""}`, accept: mediaTypes.size > 1 };
   }
 
+  /**
+   * Lists the fields of a URL-encoded form model with how each value is encoded: text, JSON, or
+   * an array.
+   * @returns {Array} Wire name and field encoding for each property.
+   */
   function formFields(type, target) {
     expect(type.kind === "Model" && !type.indexer && !type.baseModel, "URL-encoded forms require a plain model.");
     return [...type.properties.values()].map((property) => {
@@ -2465,6 +2533,11 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
     });
   }
 
+  /**
+   * Declares the wire struct for an XML model, renaming fields to their XML names and recording
+   * each model once. Fails for recursive models.
+   * @returns {object} The generated struct name and root element.
+   */
   function xmlModel(type) {
     expect(type.kind === "Model" && !type.indexer && !type.baseModel, "Expected a plain XML model.");
     if (xmlModels.has(type)) {
@@ -2566,12 +2639,20 @@ function createTypedHttp(program, payloadModels, names, rustIdentifier, wireType
     return wire;
   }
 
+  /**
+   * Reads the XML name of a type or property. Fails for namespaces and names Rust cannot use.
+   * @returns {string}
+   */
   function xmlName(target) {
     const name = resolveEncodedName(program, target, xml);
     expect(!getNs(program, target) && /^[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(name), `Unsupported XML name "${name}".`);
     return name;
   }
 
+  /**
+   * Describes how to serialize an XML response body: a string, a list of models, or a model.
+   * @returns {object} The root element and the expression that builds the wire value.
+   */
   function xmlResponse(type) {
     if (program.checker.isStdType(type, "string")) {
       if (!support.has("xmlScalar")) {
@@ -3177,9 +3258,10 @@ function uniqueName(name, taken) {
  * @param {boolean} nullable Whether the value may be `null`.
  * @param {Array} checks Bound checks as `[value expression, comparison, bound]` tuples.
  * @param {string[]} patterns Regex patterns the value must match.
+ * @param {number} [maxWords] How many trailing words of the element or type name to keep.
  * @returns {string|undefined} A snake_case name, or `undefined` when a bound has no readable form.
  */
-function payloadBoundsName(scalar, optional, nullable, checks, patterns) {
+function payloadBoundsName(scalar, optional, nullable, checks, patterns, maxWords = 3) {
   const number = (text) => {
     const match = /^(-?)(\d+)(?:\.(\d+))?(?:_f(?:32|64))?$/.exec(text);
     if (match) return `${match[1] ? "neg" : ""}${match[2]}${match[3] ? `p${match[3]}` : ""}`;
@@ -3189,7 +3271,7 @@ function payloadBoundsName(scalar, optional, nullable, checks, patterns) {
       .replace(/[^a-z0-9_]+/g, "_")
       .replace(/^_+|_+$/g, "")
       .split("_")
-      .slice(-3)
+      .slice(-maxWords)
       .join("_");
   const subject = scalar.startsWith("Vec<")
     ? `${words(scalar.slice(4, -1))}_list`
@@ -3211,7 +3293,8 @@ function payloadBoundsName(scalar, optional, nullable, checks, patterns) {
     if (!kind) return;
     parts.push(kind, text);
   }
-  if (patterns.length) parts.push(patterns.length === 1 ? "pattern" : `${patterns.length}_patterns`);
+  // A short hash tells different regexes apart and stays stable when other modules change.
+  for (const pattern of patterns) parts.push("pattern", createHash("sha256").update(pattern).digest("hex").slice(0, 6));
   return parts.filter(Boolean).join("_");
 }
 
@@ -3348,6 +3431,10 @@ function createPayloadLayout() {
   );
   const alignTo = (size, align) => Math.ceil(size / align) * align;
 
+  /**
+   * Estimates the size, alignment and niche of a Rust type, for deciding which fields to box.
+   * @returns {Array} `[size, align, niche]`.
+   */
   function measure(type) {
     if (aliases.has(type)) return measure(aliases.get(type));
     if (type.startsWith("Option<")) {
@@ -3357,6 +3444,10 @@ function createPayloadLayout() {
     return named.get(type) ?? scalar.get(type.split("<", 1)[0]) ?? [0, 1];
   }
 
+  /**
+   * Estimates the layout of a struct or variant from its field types.
+   * @returns {Array} `[size, align, niche]`.
+   */
   function measureFields(types) {
     const fields = types.map(measure);
     const align = Math.max(1, ...fields.map(([, align]) => align));
@@ -3364,6 +3455,12 @@ function createPayloadLayout() {
     return [alignTo(size, align), align, fields.some(([, , niche]) => niche)];
   }
 
+  /**
+   * Boxes the largest field of the largest variant until no variant is much larger than the next,
+   * which avoids Clippy's `large_enum_variant`.
+   * @param {string[][]} variants Field types of each variant.
+   * @returns {string[][]} The field types, with oversized ones wrapped in `Box`.
+   */
   function boxVariants(variants) {
     const fields = variants.map((types) => types.map((type) => ({ type, size: measure(type)[0] })));
     const variantsBySize = fields.map((fields) => ({
@@ -3433,11 +3530,22 @@ function renderPayloadModels(
   let hasOptionalNullableUnixTimestamp = false;
   const literals = [];
 
+  /**
+   * Reports an unsupported construct and returns `undefined`, so callers can skip the item.
+   */
   function unsupported(target, reason) {
     reportUnsupported(target, reason);
     return undefined;
   }
 
+  /**
+   * Maps a type to its Rust field type, declaring any model, union or enum it needs. The renderer
+   * for everything a payload field can hold.
+   * @param {object} target The model or property the type belongs to, for diagnostics and defaults.
+   * @param {string} nameHint Name for an anonymous type.
+   * @param {boolean} [indirect] Whether the position is already behind a pointer, so recursion needs no `Box`.
+   * @returns {string|undefined} The Rust type, or `undefined` after reporting a diagnostic.
+   */
   function renderType(type, target, nameHint, indirect = false) {
     const part = getHttpPart(program, type);
     if (part) return renderType(part.type, target, nameHint, indirect);
@@ -3477,6 +3585,12 @@ function renderPayloadModels(
     return unsupported(target, `Unsupported payload type ${type.kind}${type.name ? ` "${type.name}"` : ""}.`);
   }
 
+  /**
+   * Declares a Rust enum for a union: string literal enums, numeric and boolean literal enums, and
+   * untagged unions. Exclusive `@oneOf` unions get a deserializer that dispatches on the
+   * discriminator when there is one.
+   * @returns {string|undefined} The Rust type, or `undefined` after reporting a diagnostic.
+   */
   function renderUnion(type, target, nameHint, indirect) {
     const localOneOf = getOneOf(program, target) && !getOneOf(program, type) && target !== type;
     const key = localOneOf || ["String", "Number", "Boolean"].includes(type.kind) ? nameHint : type;
@@ -3555,6 +3669,11 @@ function renderPayloadModels(
 
   // Resolves the imported discriminator property and each variant's literal tag. Returns
   // undefined unless every variant is a model with a required, disjoint string-literal tag.
+  /**
+   * Reads imported discriminator metadata and checks that every variant has a required, distinct
+   * string-literal tag field.
+   * @returns {object|undefined} The tag property and the tags of each variant, or `undefined` to try each variant.
+   */
   function discriminatorTags(type, target, variants) {
     let property;
     for (const entity of new Set([target, type])) {
@@ -3576,6 +3695,11 @@ function renderPayloadModels(
     return { property, tags };
   }
 
+  /**
+   * Renders a property's default value as a Rust expression, looking through nullable and literal
+   * types.
+   * @returns {string|undefined} The Rust expression, or `undefined` if it cannot be represented.
+   */
   function modelDefault(value, rust, source, literals = literalTypes.get(rust)) {
     const direct = rustDefault(value, rust, literals);
     if (direct !== undefined) return direct;
@@ -3603,12 +3727,21 @@ function renderPayloadModels(
     }
   }
 
+  /**
+   * Renders an array as `Vec<T>` or a string-keyed map as `BTreeMap<String, T>`.
+   * @returns {string|undefined}
+   */
   function renderCollection(model, target, nameHint) {
     const item = renderType(model.indexer.value, target, `${nameHint}Item`, true);
     if (!item) return undefined;
     return isArrayModelType(model) ? `Vec<${item}>` : `std::collections::BTreeMap<String, ${item}>`;
   }
 
+  /**
+   * Declares a Rust struct for a model: its fields, serde attributes, defaults and validation, and
+   * `deny_unknown_fields` when enabled. Models that refer to themselves are boxed.
+   * @returns {string|undefined} The Rust type name, or `undefined` after reporting a diagnostic.
+   */
   function renderModel(model, nameHint, indirect = false) {
     const name = payloadNames.get(model) ?? (model.name ? rustModelName(model.name) : nameHint);
     if (!name || name === "Self" || ["String", "Option", "Result", "Vec"].includes(name)) {
@@ -3752,11 +3885,19 @@ function renderPayloadModels(
           const key = JSON.stringify([type, property.optional, checks, patterns]);
           if (!validations.has(key)) {
             const taken = new Set([...validations.values()].map(({ name }) => name));
-            const name = uniqueName(
-              payloadBoundsName(scalar, property.optional, nullable, checks, patterns) ??
-                `payload_bounds_${validations.size + 1}`,
-              taken,
+            // Prefer a short name. When another type already took it, keep more of the type name, then
+            // add a hash of the full type, and only then a numeric suffix.
+            const candidates = [3, 6].map((words) =>
+              payloadBoundsName(scalar, property.optional, nullable, checks, patterns, words),
             );
+            const name =
+              candidates.find((candidate) => candidate && !taken.has(candidate)) ??
+              uniqueName(
+                candidates.at(-1)
+                  ? `${candidates.at(-1)}_${createHash("sha256").update(scalar).digest("hex").slice(0, 6)}`
+                  : `payload_bounds_${validations.size + 1}`,
+                taken,
+              );
             validations.set(key, {
               name,
               lines: renderPayloadBounds(name, type, scalar, property.optional, nullable, checks, patterns),

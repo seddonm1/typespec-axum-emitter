@@ -128,7 +128,10 @@ for (const input of inputs) {
     stage = "Rust compile and router test";
     await mkdir(join(project, "src"));
     await writeFile(join(project, "src/main.rs"), "pub mod generated;\n\nfn main() {}\n");
-    await writeFile(join(project, "src/generated.rs"), rust);
+    // A hand-written `<name>.runtime.rs` beside a TypeSpec input adds runtime tests to the module.
+    const runtimePath = input.endsWith(".tsp") ? input.replace(/\.tsp$/, ".runtime.rs") : undefined;
+    const runtime = runtimePath && (await readFile(runtimePath, "utf8").catch(() => undefined));
+    await writeFile(join(project, "src/generated.rs"), runtime ? `${rust}\n${runtime}` : rust);
     await writeFile(
       join(project, "Cargo.toml"),
       [
@@ -138,12 +141,19 @@ for (const input of inputs) {
         'edition = "2024"',
         "[dependencies]",
         ...Object.entries(dependencies)
-          .filter(([name]) => rust.includes(`${name.replaceAll("-", "_")}::`))
+          .filter(([name]) => rust.includes(`${name.replaceAll("-", "_")}::`) || (runtime && name === "serde_json"))
           .map(([name, version]) =>
             name === "axum" && rust.includes("axum::extract::Multipart")
               ? `axum = { version = ${version}, features = ["multipart"] }`
               : `${name} = ${version}`,
           ),
+        ...(runtime
+          ? [
+              "[dev-dependencies]",
+              'tokio = { version = "1", features = ["macros", "rt"] }',
+              'tower = { version = "0.5", features = ["util"] }',
+            ]
+          : []),
         "",
       ].join("\n"),
     );

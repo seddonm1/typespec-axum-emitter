@@ -39,7 +39,10 @@ several minutes there. Iterate on `petstore` and `pokeapi`, and run the big two 
 
 1. Add a small fixture to `test/golden/` that exercises it. Run `UPDATE_GOLDEN=1 npm test`
    and read the generated `.rs` file to check it contains what you expect.
-2. Run `npm run test:golden` to confirm the output compiles without warnings.
+2. Run `npm run test:golden` to confirm the output compiles without warnings. To test behavior
+   at runtime, add a hand-written `test/golden/<name>.runtime.rs` beside the fixture. The harness
+   appends it to the generated module and runs it with `tower::ServiceExt::oneshot` against the real
+   router, so you can assert on status codes and error messages. It is not generated.
 3. If the feature is unsupported in some forms, make the emitter fail with an `axum/unsupported`
    diagnostic and add a test. It must never emit partial output.
 4. Update the support table in the README.
